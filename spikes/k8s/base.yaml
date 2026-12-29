@@ -1,0 +1,127 @@
+# Every namespace denies all traffic first, and then allows only what the build plan lists.
+apiVersion: v1
+kind: List
+items:
+  - {apiVersion: v1, kind: Namespace, metadata: {name: spike-egress, labels: {role: egress}}}
+  - {apiVersion: v1, kind: Namespace, metadata: {name: spike-edge, labels: {role: edge}}}
+  - {apiVersion: v1, kind: Namespace, metadata: {name: spike-runs, labels: {proxy-client: "yes"}}}
+  - {apiVersion: v1, kind: Namespace, metadata: {name: spike-p-a-preview, labels: {proxy-client: "yes"}}}
+  - {apiVersion: v1, kind: Namespace, metadata: {name: spike-p-b-preview, labels: {proxy-client: "yes"}}}
+  # The control namespace has no rules. It shows that each target would answer without them.
+  - {apiVersion: v1, kind: Namespace, metadata: {name: spike-control}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: proxy, namespace: spike-egress}
+spec: {selector: {app: proxy}, ports: [{port: 3128}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: proxy, namespace: spike-egress}
+spec:
+  selector: {matchLabels: {app: proxy}}
+  template:
+    metadata: {labels: {app: proxy}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector: {cloud.google.com/gke-spot: "true"}
+      terminationGracePeriodSeconds: 10
+      securityContext: {runAsNonRoot: true, runAsUser: 31, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: proxy
+          image: us-central1-docker.pkg.dev/pumphouse-dev/spike-images/proxy
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          ports: [{containerPort: 3128}]
+          readinessProbe: {tcpSocket: {port: 3128}, periodSeconds: 2}
+          resources: {requests: {cpu: 50m, memory: 128Mi, ephemeral-storage: 100Mi}, limits: {memory: 256Mi}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: proxy, namespace: spike-egress}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{namespaceSelector: {matchLabels: {proxy-client: "yes"}}, podSelector: {matchExpressions: [{key: role, operator: In, values: [sandbox, project]}]}}]
+      ports: [{port: 3128}]
+  egress:
+    # Autopilot answers DNS from a cache on each node, at this address.
+    - to: [{ipBlock: {cidr: 169.254.20.10/32}}]
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to: [{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 34.118.224.0/20]}}]
+      ports: [{port: 443}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: project, namespace: spike-p-a-preview}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{namespaceSelector: {matchLabels: {role: edge}}}]
+      ports: [{port: 8080}]
+  egress:
+    - to: [{namespaceSelector: {matchLabels: {role: egress}}, podSelector: {matchLabels: {app: proxy}}}]
+      ports: [{port: 3128}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: project, namespace: spike-p-b-preview}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{namespaceSelector: {matchLabels: {role: edge}}}]
+      ports: [{port: 8080}]
+  egress:
+    - to: [{namespaceSelector: {matchLabels: {role: egress}}, podSelector: {matchLabels: {app: proxy}}}]
+      ports: [{port: 3128}]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: runner, namespace: spike-runs}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny, namespace: spike-runs}
+spec: {podSelector: {}, policyTypes: [Ingress, Egress]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: sandboxes, namespace: spike-runs}
+spec:
+  podSelector: {matchLabels: {role: sandbox}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{namespaceSelector: {matchLabels: {role: egress}}, podSelector: {matchLabels: {app: proxy}}}]
+      ports: [{port: 3128}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: runners, namespace: spike-runs}
+spec:
+  podSelector: {matchLabels: {role: runner}}
+  policyTypes: [Egress]
+  egress:
+    # Autopilot answers DNS from a cache on each node, at this address.
+    - to: [{ipBlock: {cidr: 169.254.20.10/32}}]
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to: [{ipBlock: {cidr: 169.254.169.252/32}}]
+      ports: [{port: 988}, {port: 987}]
+    - to: [{ipBlock: {cidr: 169.254.169.254/32}}]
+      ports: [{port: 80}]
+    - to: [{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 34.118.224.0/20]}}]
+      ports: [{port: 443}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: control, namespace: spike-control}
+spec:
+  nodeSelector: {cloud.google.com/gke-spot: "true"}
+  terminationGracePeriodSeconds: 5
+  containers:
+    - name: control
+      image: us-central1-docker.pkg.dev/pumphouse-dev/spike-images/sandbox
+      command: [sleep, infinity]
+      resources: {requests: {cpu: 250m, memory: 512Mi}}

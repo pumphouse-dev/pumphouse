@@ -20,7 +20,7 @@ defmodule Spike.Gemini do
     model = System.get_env("SPIKE_MODEL", "gemini-3.8-flash")
     body = %{model: model, store: false, input: history, tools: @tools}
 
-    case Req.post(@url, json: body, headers: [{"x-goog-api-key", key}], receive_timeout: 60_000, retry: false) do
+    case post(key, body, System.monotonic_time(:second) + 300) do
       {:ok, %{status: 200, body: %{"steps" => steps} = reply}} ->
         IO.puts("GEMINI usage=#{JSON.encode!(reply["usage"])} steps=#{inspect(Enum.map(steps, & &1["type"]))}")
         calls = Enum.filter(steps, &(&1["type"] == "function_call"))
@@ -38,6 +38,26 @@ defmodule Spike.Gemini do
 
       {:error, reason} ->
         {:error, reason}
+    end
+  end
+
+  # The runner waits out busy and rate limit answers for up to five minutes, as the spec says.
+  defp post(key, body, deadline) do
+    reply = Req.post(@url, json: body, headers: [{"x-goog-api-key", key}], receive_timeout: 90_000, retry: false)
+
+    busy =
+      case reply do
+        {:ok, %{status: status}} when status in [429, 500, 503] -> status
+        {:error, %{reason: :timeout}} -> :timeout
+        _ -> nil
+      end
+
+    if busy && System.monotonic_time(:second) < deadline do
+      IO.puts("GEMINI busy #{busy}")
+      Process.sleep(8_000)
+      post(key, body, deadline)
+    else
+      reply
     end
   end
 

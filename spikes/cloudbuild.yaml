@@ -5,4 +5,4 @@ steps:
 images: ["$_REPO/$_NAME"]
 substitutions: {_REPO: us-central1-docker.pkg.dev/pumphouse-dev/spike-images, _NAME: "", _ARGS: ""}
 logsBucket: gs://spike-pumphouse-dev-build/logs
-options: {logging: GCS_ONLY, machineType: E2_HIGHCPU_8}
+options: {logging: GCS_ONLY}
