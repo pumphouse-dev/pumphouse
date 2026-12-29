@@ -61,7 +61,7 @@ All tables are in one SQLite database. History is append-only.
 
 | Tables | Notes |
 | ------ | ----- |
-| `people`, `invitations`, `sessions` | People are keyed by GitHub's numeric ID. Only a hash of each session token is stored. |
+| `people`, `invitations`, `sessions`, `sign_in_attempts` | People are keyed by GitHub's numeric ID. Only a hash of each session token is stored. An attempt holds a hash of its `state` until it is used or expires. |
 | `projects`, `project_limits` | Holds GitHub's numeric repo ID, the spending limit, and the compute limits |
 | `changes`, `change_files` | Numbered per project. `change_files` records whether each file comes from `build.md`, the branch, or both. |
 | `gates`, `approvals`, `comments` | Each approval stores the exact commit and the person |

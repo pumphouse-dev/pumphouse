@@ -1,0 +1,424 @@
+defmodule Pumphouse.Runs do
+  @moduledoc "Agent runs: starting, instructing, and ending them, and what their runners may read and report."
+  import Ecto.Query
+  import Pumphouse.Accounts.Actor, only: [is_developer: 1]
+  alias Pumphouse.Accounts.{Actor, Person}
+  alias Pumphouse.Changes.{Change, OpenPull}
+  alias Pumphouse.{Changes, Config, Events, History, Projects, Repo, Secret}
+  alias Pumphouse.Projects.{Limits, Project}
+  alias Pumphouse.Runs.{Instruction, ModelCost, Record, Run, RunEvent, RunToken}
+
+  @token_minutes 60
+  # A runner keeps trying for five minutes when it cannot reach the app.
+  @silence_minutes 6
+  @token_wait_minutes 15
+
+  def active(%Change{id: id}) do
+    Repo.one(from r in Run, where: r.change_id == ^id and r.state in ^Run.active_states())
+  end
+
+  def latest(%Change{id: id}),
+    do: Repo.one(from r in Run, where: r.change_id == ^id, order_by: [desc: r.id], limit: 1)
+
+  def list(%Change{id: id}),
+    do:
+      Repo.all(from r in Run, where: r.change_id == ^id, order_by: [desc: r.id], preload: :person)
+
+  def get(%Change{id: change_id}, id) when is_integer(id) do
+    Repo.one(from r in Run, where: r.id == ^id and r.change_id == ^change_id, preload: :person)
+  end
+
+  def events(%Run{id: id}),
+    do: Repo.all(from e in RunEvent, where: e.run_id == ^id, order_by: e.sequence)
+
+  def instructions(%Run{id: id}),
+    do: Repo.all(from i in Instruction, where: i.run_id == ^id, order_by: i.id, preload: :person)
+
+  def cost(%Run{id: id}),
+    do:
+      Repo.one(
+        from c in ModelCost, where: c.run_id == ^id, select: coalesce(sum(c.microdollars), 0)
+      )
+
+  @doc "Adds an instruction. An active run gets it directly, and the next run gets it otherwise."
+  def add_instruction(%Change{} = change, %Person{id: person_id}, text) when is_binary(text) do
+    run = active(change)
+
+    Repo.insert!(%Instruction{
+      change_id: change.id,
+      person_id: person_id,
+      text: text,
+      run_id: run && run.id
+    })
+  end
+
+  @doc "Queues a run for the change's current stage, unless one is already active."
+  def start(%Change{} = change, %Person{id: person_id}) do
+    case active(change) do
+      nil ->
+        stage = Changes.next_stage(change)
+
+        run =
+          Repo.insert!(%Run{
+            change_id: change.id,
+            project_id: change.project_id,
+            person_id: person_id,
+            stage: stage,
+            state: :queued
+          })
+
+        Repo.update_all(
+          from(i in Instruction, where: i.change_id == ^change.id and is_nil(i.run_id)),
+          set: [run_id: run.id]
+        )
+
+        if stage != :code, do: {:ok, _gates} = Changes.gate_event(change, {:started, stage})
+        {:started, run}
+
+      %Run{} = run ->
+        {:active, run}
+    end
+  end
+
+  def stop(%Actor{role: role, person: person}, %Run{} = run) when is_developer(role) do
+    History.add(run.project_id, "Stopped the run", change_id: run.change_id, person_id: person.id)
+    finish(run, :stopped, nil)
+  end
+
+  def stop(%Actor{}, %Run{}), do: {:error, :forbidden}
+
+  @doc "Ends a run that is still active. Its tokens stop working at once."
+  def finish(%Run{id: id}, state, error)
+      when state in [:finished, :stopped, :interrupted, :over_budget, :failed] do
+    end_all(from(r in Run, where: r.id == ^id), state, error)
+    :ok
+  end
+
+  def end_all(query, state, error) do
+    active = from r in query, where: r.state in ^Run.active_states()
+
+    {:ok, ended} =
+      Repo.transact(fn ->
+        runs = Repo.all(active)
+        for run <- runs, do: end_run(run, state, error)
+        {:ok, runs}
+      end)
+
+    for run <- ended do
+      Events.change_changed(run.project_id, run.change_id)
+      Events.run_events(run.id, [])
+    end
+
+    length(ended)
+  end
+
+  defp end_run(run, state, error) do
+    Repo.update_all(from(r in Run, where: r.id == ^run.id),
+      set: [state: state, error: error, ended_at: DateTime.utc_now(), waiting_for: nil]
+    )
+
+    Repo.delete_all(from t in RunToken, where: t.run_id == ^run.id)
+    change = Repo.get!(Change, run.change_id)
+
+    # A stage file that exists can be read and decided on, however the run ended.
+    if run.stage != :code and Changes.next_stage(change) == run.stage and
+         Change.stage_text(change, run.stage) do
+      {:ok, _gates} = Changes.gate_event(change, {:ready, run.stage})
+    end
+
+    if run.stage == :code and state == :finished and change.head_commit,
+      do: Oban.insert!(OpenPull.new(%{change_id: change.id}))
+
+    # An instruction that arrived too late for this run goes to the next one.
+    late =
+      from i in Instruction,
+        where: i.run_id == ^run.id and is_nil(i.delivered_at),
+        preload: :person,
+        order_by: [desc: i.id]
+
+    if state == :finished do
+      case Repo.all(late) do
+        [] ->
+          :ok
+
+        [%Instruction{person: person} | _] ->
+          Repo.update_all(
+            from(i in Instruction, where: i.run_id == ^run.id and is_nil(i.delivered_at)),
+            set: [run_id: nil]
+          )
+
+          start(change, person)
+      end
+    else
+      Repo.update_all(
+        from(i in Instruction, where: i.run_id == ^run.id and is_nil(i.delivered_at)),
+        set: [run_id: nil]
+      )
+    end
+  end
+
+  # The scheduler calls these.
+
+  @doc "Starts queued runs that fit within their project's limits."
+  def start_queued do
+    queued = Repo.all(from r in Run, where: r.state == :queued, order_by: r.id, preload: :project)
+
+    for run <- queued do
+      busy =
+        Repo.aggregate(
+          from(r in Run,
+            where: r.project_id == ^run.project_id and r.state in [:starting, :running]
+          ),
+          :count
+        )
+
+      %Limits{active_runs: limit} = Projects.limits(run.project)
+
+      cond do
+        run.project.state != :active -> :ok
+        not Projects.budget_left?(run.project) -> finish(run, :over_budget, over_budget())
+        busy >= limit -> wait(run, "The project already has #{limit} active runs.")
+        true -> begin(run)
+      end
+    end
+
+    :ok
+  end
+
+  def over_budget, do: "The project reached its monthly spending limit."
+
+  defp begin(run) do
+    Repo.update_all(from(r in Run, where: r.id == ^run.id and r.state == :queued),
+      set: [
+        state: :starting,
+        started_at: DateTime.utc_now(),
+        waiting_for: "The cluster is starting the run. A new node takes about two minutes."
+      ]
+    )
+
+    Events.change_changed(run.project_id, run.change_id)
+    Events.run_events(run.id, [])
+  end
+
+  def wait(%Run{waiting_for: same}, same), do: :ok
+
+  def wait(%Run{} = run, reason) when is_binary(reason) or is_nil(reason) do
+    Repo.update_all(from(r in Run, where: r.id == ^run.id), set: [waiting_for: reason])
+    Events.run_events(run.id, [])
+  end
+
+  @doc "Ends runs whose runner never used its token or has gone silent. Time before the app started does not count."
+  def interrupt_silent(booted_at) do
+    now = DateTime.utc_now()
+    silent = Enum.max([DateTime.add(now, -@silence_minutes, :minute)], DateTime)
+    unused = DateTime.add(now, -@token_wait_minutes, :minute)
+
+    if DateTime.before?(booted_at, silent) do
+      end_all(
+        from(r in Run, where: r.state == :running and r.last_seen_at < ^silent),
+        :interrupted,
+        "The runner stopped responding."
+      )
+    end
+
+    if DateTime.before?(booted_at, unused) do
+      end_all(
+        from(r in Run, where: r.state == :starting and r.token_issued_at < ^unused),
+        :interrupted,
+        "The runner never started."
+      )
+    end
+
+    :ok
+  end
+
+  # The cluster controller calls this.
+
+  @doc "Creates a run's first token. This works once, so a token that is lost cannot be asked for again."
+  def issue_first_token(id) when is_integer(id) do
+    query =
+      from r in Run, where: r.id == ^id and r.state == :starting and is_nil(r.token_issued_at)
+
+    case Repo.update_all(query, set: [token_issued_at: DateTime.utc_now()]) do
+      {1, _} -> {:ok, new_token(id)}
+      {0, _} -> :error
+    end
+  end
+
+  defp new_token(run_id) do
+    token = Secret.generate()
+    expires_at = DateTime.add(DateTime.utc_now(), @token_minutes, :minute)
+
+    Repo.insert!(%RunToken{
+      run_id: run_id,
+      token_hash: Secret.hash(token),
+      expires_at: expires_at
+    })
+
+    %Protocol.RunToken{run: run_id, token: token, expires_at: DateTime.to_iso8601(expires_at)}
+  end
+
+  # The runner calls these.
+
+  @doc "Finds the active run that a token belongs to."
+  def authenticate(token) when is_binary(token) do
+    query =
+      from t in RunToken,
+        join: r in assoc(t, :run),
+        where: t.token_hash == ^Secret.hash(token) and t.expires_at > ^DateTime.utc_now(),
+        where: r.state in [:starting, :running],
+        select: r,
+        preload: []
+
+    case Repo.one(query) do
+      nil -> :error
+      %Run{} = run -> {:ok, Repo.preload(run, [:project, :change])}
+    end
+  end
+
+  def renew_token(%Run{id: id}), do: new_token(id)
+
+  @doc "What a runner reads before every model call. Reading marks the run's instructions as delivered."
+  def describe(%Run{} = run, include_history?) when is_boolean(include_history?) do
+    run = touch(run)
+    project = Repo.get!(Project, run.project_id)
+    instructions = instructions(run)
+    ids = for %Instruction{delivered_at: nil, id: id} <- instructions, do: id
+
+    if ids != [],
+      do:
+        Repo.update_all(from(i in Instruction, where: i.id in ^ids),
+          set: [delivered_at: DateTime.utc_now()]
+        )
+
+    with {:ok, base} <- base(project, run.change) do
+      {:ok,
+       %Protocol.Run{
+         id: run.id,
+         project: project.name,
+         change: Change.label(run.change),
+         stage: run.stage,
+         active: Run.active?(run),
+         budget_left: Projects.budget_left?(project),
+         repository: Projects.full_name(project),
+         branch: Change.branch(run.change),
+         base: base,
+         model: Config.get().model,
+         title: run.change.title,
+         instructions:
+           Enum.map(
+             instructions,
+             &%Protocol.Instruction{id: &1.id, author: &1.person.username, text: &1.text}
+           ),
+         history: if(include_history?, do: Record.text(run))
+       }}
+    end
+  end
+
+  # A change's branch starts from the latest main when its first run begins.
+  defp base(_project, %Change{head_commit: commit}) when is_binary(commit), do: {:ok, commit}
+  defp base(_project, %Change{base_commit: commit}) when is_binary(commit), do: {:ok, commit}
+
+  defp base(project, %Change{id: id}) do
+    case Pumphouse.GitHub.branch_head(Projects.repo(project), "main") do
+      {:ok, commit} when is_binary(commit) ->
+        Repo.update_all(from(c in Change, where: c.id == ^id), set: [base_commit: commit])
+        {:ok, commit}
+
+      {:ok, nil} ->
+        {:error, "the project has no main branch"}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp touch(run) do
+    if run.state == :starting, do: Events.change_changed(run.project_id, run.change_id)
+
+    Repo.update_all(from(r in Run, where: r.id == ^run.id and r.state in [:starting, :running]),
+      set: [state: :running, last_seen_at: DateTime.utc_now(), waiting_for: nil]
+    )
+
+    Repo.preload(Repo.get!(Run, run.id), :change)
+  end
+
+  @doc "Stores what a runner reports. A push is checked against GitHub and not taken on trust."
+  def update(%Run{} = run, %Protocol.RunUpdate{} = update) do
+    run = touch(run)
+    store_events(run, update.events)
+    store_costs(run, update.costs)
+
+    with :ok <- if(update.pushed, do: pushed(run), else: :ok) do
+      cond do
+        update.state != :running ->
+          finish(run, update.state, update.error)
+
+        # A push can reopen an earlier gate, and then this run has nothing more that it may do.
+        update.pushed && Changes.next_stage(run.change) != run.stage ->
+          finish(run, :finished, nil)
+
+        true ->
+          :ok
+      end
+    end
+  end
+
+  defp pushed(run) do
+    project = Repo.get!(Project, run.project_id)
+
+    with {:ok, head} when is_binary(head) <-
+           Pumphouse.GitHub.branch_head(Projects.repo(project), Change.branch(run.change)),
+         {:ok, _change} <- Changes.branch_moved(run.change, head) do
+      :ok
+    else
+      {:ok, nil} -> {:error, "the branch does not exist"}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp store_events(_run, []), do: :ok
+
+  defp store_events(run, events) do
+    now = DateTime.utc_now()
+
+    rows =
+      for e <- events,
+          do: %{
+            run_id: run.id,
+            sequence: e.sequence,
+            kind: e.kind,
+            text: e.text,
+            inserted_at: now
+          }
+
+    Repo.insert_all(RunEvent, rows, on_conflict: :nothing)
+    Events.run_events(run.id, Enum.map(rows, &struct!(RunEvent, &1)))
+  end
+
+  defp store_costs(run, costs) do
+    prices = Config.get().prices
+    now = DateTime.utc_now()
+
+    rows =
+      for c <- costs do
+        fresh = max(c.input_tokens - c.cached_tokens, 0)
+
+        total =
+          fresh * prices.input + c.cached_tokens * prices.cached + c.output_tokens * prices.output
+
+        %{
+          project_id: run.project_id,
+          run_id: run.id,
+          sequence: c.sequence,
+          input_tokens: c.input_tokens,
+          cached_tokens: c.cached_tokens,
+          output_tokens: c.output_tokens,
+          microdollars: div(total + 999_999, 1_000_000),
+          inserted_at: now
+        }
+      end
+
+    if rows != [], do: Repo.insert_all(ModelCost, rows, on_conflict: :nothing)
+  end
+end

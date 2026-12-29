@@ -1,0 +1,11 @@
+# Pumphouse manages this file. It calls the shared CI workflow at the version that the installation accepts.
+name: ci
+on:
+  push:
+    branches: [main, "changes/*"]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  ci:
+    uses: ORGANIZATION/pumphouse/.github/workflows/project-ci.yml@ACCEPTED_WORKFLOW

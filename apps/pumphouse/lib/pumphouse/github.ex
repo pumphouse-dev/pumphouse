@@ -1,0 +1,47 @@
+defmodule Pumphouse.GitHub do
+  @moduledoc """
+  What the app does in GitHub as the GitHub App. Every function names its repo by
+  GitHub's numeric ID or by a project name that the app has already checked.
+  """
+
+  @type repo :: %{id: integer(), name: String.t()}
+  @type file :: %{path: String.t(), patch: String.t() | nil}
+
+  @callback create_repo(name :: String.t(), description :: String.t()) ::
+              {:ok, integer()} | {:error, term()}
+  @callback secure_repo(repo()) :: :ok | {:error, term()}
+  @callback protect_main(repo()) :: :ok | {:error, term()}
+  @callback push_first_commit(repo(), %{String.t() => {String.t(), String.t()}}) ::
+              {:ok, String.t()} | {:error, term()}
+  @callback delete_repo(integer()) :: :ok | {:error, term()}
+  @callback runner_token(repo()) ::
+              {:ok, %{token: String.t(), expires_at: String.t()}} | {:error, term()}
+  @callback branch_head(repo(), String.t()) :: {:ok, String.t() | nil} | {:error, term()}
+  @callback changed_files(repo(), String.t(), String.t()) ::
+              {:ok, [file()] | :too_many} | {:error, term()}
+  @callback read_file(repo(), String.t(), String.t()) ::
+              {:ok, String.t() | nil} | {:error, term()}
+  @callback open_pull(repo(), String.t(), String.t(), String.t()) ::
+              {:ok, integer()} | {:error, term()}
+  @callback find_pull(repo(), String.t()) ::
+              {:ok, %{number: integer(), state: :open | :closed} | nil} | {:error, term()}
+  @callback ci_run(repo(), String.t()) ::
+              {:ok, %{id: integer(), completed: boolean()} | nil} | {:error, term()}
+  @callback upgrade_workflow(repo(), String.t(), String.t()) :: :ok | {:error, term()}
+
+  defp client, do: Application.fetch_env!(:pumphouse, :github)
+
+  def create_repo(name, description), do: client().create_repo(name, description)
+  def secure_repo(repo), do: client().secure_repo(repo)
+  def protect_main(repo), do: client().protect_main(repo)
+  def push_first_commit(repo, files), do: client().push_first_commit(repo, files)
+  def delete_repo(id) when is_integer(id), do: client().delete_repo(id)
+  def runner_token(repo), do: client().runner_token(repo)
+  def branch_head(repo, branch), do: client().branch_head(repo, branch)
+  def changed_files(repo, from, to), do: client().changed_files(repo, from, to)
+  def read_file(repo, path, commit), do: client().read_file(repo, path, commit)
+  def open_pull(repo, branch, title, body), do: client().open_pull(repo, branch, title, body)
+  def find_pull(repo, branch), do: client().find_pull(repo, branch)
+  def ci_run(repo, commit), do: client().ci_run(repo, commit)
+  def upgrade_workflow(repo, path, text), do: client().upgrade_workflow(repo, path, text)
+end
