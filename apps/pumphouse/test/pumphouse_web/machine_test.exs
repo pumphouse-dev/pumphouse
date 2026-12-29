@@ -51,6 +51,13 @@ defmodule PumphouseWeb.MachineTest do
     for claims <- refused,
         do: assert(post_result.(claims, result(commit)).status == 403, inspect(claims))
 
+    # A token that is not accepted learns nothing about which changes exist.
+    for {claims, status} <- [{%{"repository_id" => "1"}, 403}, {%{}, 404}] do
+      token = ci_token(project, "changes/0099", commit, claims)
+      body = JSON.encode!(result(commit))
+      assert post(main(token), "/api/projects/shop/changes/0099/results", body).status == status
+    end
+
     assert post_result.(%{}, result(String.duplicate("e", 40))).status == 403
     assert post_result.(%{}, Map.put(result(commit), "approve", true)).status == 403
     assert Repo.aggregate(Result, :count) == 0
@@ -76,6 +83,21 @@ defmodule PumphouseWeb.MachineTest do
 
     assert %Result{state: :passed, change_id: nil} = Repo.one(Result)
     assert %{projects: [%{previews: []}]} = Pumphouse.Cluster.desired()
+  end
+
+  test "a pull request from a fork is ignored" do
+    project = project()
+    change(project)
+
+    event = fn repo_id ->
+      Pumphouse.Webhooks.handle("pull_request", %{
+        "action" => "opened",
+        "pull_request" => %{"head" => %{"ref" => "changes/0001", "repo" => %{"id" => repo_id}}}
+      })
+    end
+
+    assert event.(project.github_repo_id + 1) == :ignored
+    assert event.(project.github_repo_id) == :ok
   end
 
   test "webhooks need GitHub's signature" do

@@ -25,6 +25,11 @@ You need the owner's GitHub account, and a terminal in this repo with `.envrc` l
 6. Stop one of the build runs, and then press **Continue the run**. The new run starts from the last pushed commit.
 7. When CI passes, open the preview in a private window. It opens without signing in, and the app works.
 
+## Check a fork
+
+1. Fork `walk-python` on GitHub, enable Actions in the fork, and push a branch named `changes/0001` with any edit.
+2. Open a pull request from it to `walk-python`. It gets no CI run in `walk-python`, no preview, and does not appear in Pumphouse. Close it and delete the fork.
+
 ## Take the installation offline and back
 
 1. Run `make offline`. The app and both previews show the offline page, and `https://<domain>` still redirects to `www`.

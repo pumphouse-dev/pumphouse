@@ -121,25 +121,19 @@ check("CI fails when a manifest has no lockfile", jobs.get("check") == "failure"
 jobs, logs = results["changes/9005"]
 check("CI fails when the setup command changes the lockfile", jobs.get("check") == "failure" and "The setup command changed these files" in logs.get("check", ""), jobs)
 
-## A pull request from a fork
+## Pull requests
 
-status, fork = call("POST", f"{REPO}/forks", app, {"organization": ORG, "name": f"{PROJECT}-fork"})
-if status == 202:
-    time.sleep(8)
-    git("", "switch", "-qC", "changes/9010", "origin/main", cwd=work)
-    commit = branch("changes/9010", hostile)
-    code, out = git(token(), "push", "-qf", f"https://github.com/{ORG}/{PROJECT}-fork.git", "changes/9010", cwd=work)
-    status, pull = call("POST", f"{REPO}/pulls", app, {"title": "From a fork", "head": "changes/9010", "head_repo": f"{PROJECT}-fork", "base": "main"})
-    check("a fork can open a pull request", code == 0 and status == 201, (out, status, pull))
-    time.sleep(25)
-    _, runs = call("GET", f"{REPO}/actions/runs?head_sha={commit}", app)
-    check("a pull request from a fork gets no CI run", runs["total_count"] == 0, runs)
-    call("PATCH", f"{REPO}/pulls/{pull['number']}", app, {"state": "closed"})
-    status, reply = call("DELETE", f"/repos/{ORG}/{PROJECT}-fork", token())
-    check("the fork is deleted again", status == 204, (status, reply))
-else:
-    check("the project can be forked", False, (status, fork))
+# The App cannot make a fork, so the walkthrough covers a real one. GitHub reads a fork's pull
+# request with the same triggers as this one, which come from the caller workflow.
+commit = branch("outside", hostile)
+code, out = git(app, "push", "-qf", "origin", "outside", cwd=work)
+status, pull = call("POST", f"{REPO}/pulls", app, {"title": "Not a change", "head": "outside", "base": "main"})
+check("someone can open a pull request that is not a change", code == 0 and status == 201, (out, status, pull))
+time.sleep(25)
+_, runs = call("GET", f"{REPO}/actions/runs?head_sha={commit}", app)
+check("a pull request does not start CI", runs["total_count"] == 0, runs)
+call("PATCH", f"{REPO}/pulls/{pull['number']}", app, {"state": "closed"})
 
-git(app, "push", "-q", "origin", *[f":{name}" for name in cases], cwd=work)
+git(app, "push", "-q", "origin", *[f":{name}" for name in [*cases, "outside"]], cwd=work)
 print(f"{len(failed)} failed")
 sys.exit(len(failed) > 0)

@@ -89,7 +89,8 @@ def credentials():
         for folder, _, files in os.walk(root):
             if "node_modules" in folder or "/site-packages/" in folder or "/dist-packages/" in folder:
                 continue
-            for name in files:
+            # Compiled modules hold the words that this looks for, such as the headers of keys.
+            for name in (f for f in files if not f.endswith(".beam")):
                 path = pathlib.Path(folder, name)
                 try:
                     if path.is_file() and path.stat().st_size < 1_000_000 and path != pathlib.Path(__file__) and SECRET_VALUE.search(path.read_bytes()):

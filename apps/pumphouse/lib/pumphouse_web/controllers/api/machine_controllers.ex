@@ -19,8 +19,8 @@ defmodule PumphouseWeb.Api.ResultController do
 
     with {:ok, result} <- decode(conn, Protocol.CiResult),
          %{} = project <- Projects.get(name),
+         :ok <- CI.authorize(claims, project, "changes/" <> label, result.commit),
          %Change{} = change <- Changes.get(project, label),
-         :ok <- CI.authorize(claims, project, Change.branch(change), result.commit),
          {run_id, ""} <- Integer.parse(claims["run_id"] || "") do
       CI.record(project, change, result, run_id)
       send_resp(conn, 204, "")
