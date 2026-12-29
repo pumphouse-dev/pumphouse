@@ -1,6 +1,24 @@
 # This keeps Pumphouse's Google Cloud and Kubernetes credentials separate from your other work.
-# Copy this file to .envrc, then run "direnv allow".
+# Copy this file to .envrc, fill in the empty values, then run "direnv allow". Git ignores .envrc.
 
 export CLOUDSDK_CONFIG="$HOME/.config/gcloud-pumphouse"
 export GOOGLE_APPLICATION_CREDENTIALS="$CLOUDSDK_CONFIG/application_default_credentials.json"
 export KUBECONFIG="$HOME/.kube/pumphouse"
+
+# Cloudflare
+export CLOUDFLARE_API_TOKEN=""
+export CLOUDFLARE_ACCOUNT_ID=""
+export CLOUDFLARE_ZONE_ID=""
+
+# GitHub App. The first "make up" asks for the path of its private key, which does not belong here.
+export GITHUB_APP_ID=""
+export GITHUB_APP_SLUG=""
+export GITHUB_APP_CLIENT_ID=""
+export GITHUB_APP_WEBHOOK_SECRET=""
+
+# GitHub OAuth app
+export GITHUB_OAUTH_CLIENT_ID=""
+export GITHUB_OAUTH_CLIENT_SECRET=""
+
+# Gemini, from a project with billing
+export GEMINI_API_KEY=""
