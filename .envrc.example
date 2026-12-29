@@ -1,0 +1,6 @@
+# This keeps Pumphouse's Google Cloud and Kubernetes credentials separate from your other work.
+# Copy this file to .envrc, then run "direnv allow".
+
+export CLOUDSDK_CONFIG="$HOME/.config/gcloud-pumphouse"
+export GOOGLE_APPLICATION_CREDENTIALS="$CLOUDSDK_CONFIG/application_default_credentials.json"
+export KUBECONFIG="$HOME/.kube/pumphouse"

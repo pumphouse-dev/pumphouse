@@ -1,0 +1,21 @@
+# These files are private or specific to one machine.
+.envrc
+.env
+.env.*
+!.env.example
+installation.yaml
+*.pem
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+.dev.vars
+
+# These files are generated.
+_build/
+deps/
+node_modules/
+.terraform/
+.wrangler/
+erl_crash.dump
+.DS_Store
