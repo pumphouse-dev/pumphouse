@@ -157,6 +157,16 @@ defmodule Runner.PatchTest do
     refused(context, new_file("big", String.duplicate("a", 10_000_001)), "too large")
   end
 
+  # A developer's own Git templates can be links to files outside of the test, and a test that
+  # plants a hook would write through them.
+  test "new repos take nothing from the machine's Git templates", context do
+    archive = Git.archive(context.git)
+    :ok = Runner.Sandbox.load(context.world.sandbox, archive, context.git.base)
+
+    for folder <- ["clone.git", "sandbox/.pumphouse", "work/.git", "remote.git"],
+        do: refute(File.exists?(Path.join([context.world.root, folder, "hooks"])), folder)
+  end
+
   test "hooks, filters, and configuration in the repo or sandbox never run in the runner" do
     marker =
       Path.join(

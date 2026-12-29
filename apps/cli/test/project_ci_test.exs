@@ -69,7 +69,7 @@ defmodule Cli.ProjectCiTest do
 
   defp locked?(files) do
     folder = folder(files)
-    {_, 0} = System.cmd("git", ["init", "-q"], cd: folder)
+    {_, 0} = System.cmd("git", ["init", "-q", "--template="], cd: folder)
     {_, 0} = System.cmd("git", ["add", "-A", "-f"], cd: folder)
     script = Path.join(folder(), "check.py")
     File.write!(script, script("check", "Dependencies are locked"))
@@ -117,7 +117,7 @@ defmodule Cli.ProjectCiTest do
   test "a setup command that changes a lockfile fails" do
     changed? = fn setup ->
       folder = folder(%{"package.json" => "{}", "package-lock.json" => "{}", "app.js" => ""})
-      {_, 0} = System.cmd("git", ["init", "-q"], cd: folder)
+      {_, 0} = System.cmd("git", ["init", "-q", "--template="], cd: folder)
       {_, 0} = System.cmd("git", ["add", "-A"], cd: folder)
 
       identity = [

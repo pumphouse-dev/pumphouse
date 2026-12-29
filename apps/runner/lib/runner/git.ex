@@ -38,7 +38,8 @@ defmodule Runner.Git do
     File.rm_rf!(path)
     File.mkdir_p!(path)
 
-    with {:ok, _} <- run(git, ["init", "-q", "--bare"]),
+    with {:ok, _} <- run(git, ["init", "-q", "--bare", "--template="]),
+         :ok <- File.mkdir_p(Path.join(path, "info")),
          # These override a repo's own attributes, which could leave files out of an archive.
          :ok <- File.write(Path.join(path, "info/attributes"), "* -export-ignore -export-subst\n"),
          {:ok, _} <-

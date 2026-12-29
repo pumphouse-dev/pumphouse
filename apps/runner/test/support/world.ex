@@ -145,8 +145,8 @@ defmodule Runner.World do
   defp remote(root, files) do
     work = root <> "/work"
     remote = root <> "/remote.git"
-    git(root, ["init", "-q", "--bare", "-b", "main", remote])
-    git(root, ["init", "-q", "-b", "main", work])
+    git(root, ["init", "-q", "--template=", "--bare", "-b", "main", remote])
+    git(root, ["init", "-q", "--template=", "-b", "main", work])
 
     for {path, text} <- files do
       File.mkdir_p!(Path.dirname(Path.join(work, path)))
@@ -172,6 +172,7 @@ defmodule Runner.World do
           "commit.gpgsign=false" | arguments
         ],
         cd: folder,
+        env: [{"GIT_CONFIG_GLOBAL", "/dev/null"}, {"GIT_CONFIG_NOSYSTEM", "1"}],
         stderr_to_stdout: true
       )
 

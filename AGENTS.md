@@ -38,6 +38,7 @@ Pumphouse is described in [the spec](docs/changes/0000/spec.md) and built accord
 ## Known mistakes
 
 - A module named `Protocol` replaces Elixir's own. Put things under it, such as `Protocol.Codec`.
+- `git init` copies the machine's Git templates, which can be links to a developer's real files. Always pass `--template=`, in the code and in tests.
 - `mix format` skips files that it formatted before. Use `mix format --force` before a commit.
 - The Kubernetes provider for Terraform writes `runAsNonRoot: false` on a container unless it is set there, even if the pod sets it.
 - GitHub's API can answer with a branch's old commit for a moment after a push.

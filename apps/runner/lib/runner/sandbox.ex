@@ -82,7 +82,7 @@ defmodule Runner.Sandbox do
     mkdir -p #{repo(sandbox)}
     tar -xf #{tar} -C #{repo(sandbox)}
     rm #{tar}
-    #{git(sandbox)} init -q
+    #{git(sandbox)} init -q --template=
     #{git(sandbox)} add -A -f
     #{git(sandbox)} commit -q --allow-empty -m start
     echo #{commit} > #{sandbox.root}/.commit
