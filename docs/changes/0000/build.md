@@ -35,6 +35,7 @@ These are choices the spec leaves to the build.
 | Work leaving the sandbox | Patches only. Bundles are always refused. | Git objects made in the sandbox are never imported, which removes a class of attack |
 | Sandboxes | Ordinary gVisor pods that the controller creates, not GKE Agent Sandbox | Agent Sandbox needs its own controller, which would have to be installed, upgraded, and paid for. Pumphouse has no use for its warm pools, pausing, or snapshots, and the isolation is gVisor either way. |
 | Kubernetes client | A small module over the Kubernetes API that uses server-side apply | The controller needs few calls, and applying the same template twice is harmless |
+| Second limit on the controller | An admission policy in the `platform` stack | Kubernetes roles cannot limit the names of objects that do not exist yet. The policy refuses a change by the controller outside the `runs` namespace, the project namespaces, and the table of routes. |
 | Controller identity | The app checks the controller's service account token against the cluster's public signing keys | The app needs no Kubernetes credentials |
 | Owner's commands | Mix tasks in a `cli` app, called by the `Makefile`. They reach the internal listener with `kubectl port-forward` and send the token from `gcloud auth print-identity-token`. | The spec asks for Elixir everywhere except the Worker. The app is not under gVisor, which does not support port forwarding. |
 | Run tokens | Each token is random. The app stores only its hash, and gives a run's first token to the controller once. If it is lost before the runner uses it, the run counts as interrupted. | Nothing has to be derived again after a restart, and continuing a run takes one click |
@@ -121,8 +122,9 @@ apps/pumphouse/lib/pumphouse/     The app's business logic
 apps/pumphouse/lib/pumphouse_web/
   endpoint.ex, internal_endpoint.ex, router.ex, internal_router.ex
   plugs/                          Worker secret, session, role, origin, rate limit, security headers
-  live/                           One LiveView per page in the spec's URL list
+  live/                           One LiveView per page in the spec's URL list, with related pages in one file
   controllers/api/                One controller per row in the spec's API table
+  access.ex                       The role that each LiveView event needs
   components/                     Theme, gate, diff, log, and finding components
 apps/pumphouse/priv/repo/migrations/
 
@@ -133,13 +135,14 @@ apps/runner/lib/runner/
 
 apps/controller/lib/controller/
   reconciler.ex, kube.ex          Compare and apply
+  rules.ex                        The last check of every request to the cluster
   templates/                      Run, project, route, and network rule templates
   registry.ex                     Project image repositories and their permissions
 
 apps/command_server/lib/          Runs commands and transfers files inside the sandbox
 apps/cli/lib/mix/tasks/           pumphouse.up, .offline, .online, .destroy
 
-worker/                           TypeScript Worker, offline page, tests
+worker/                           TypeScript Worker, offline page, tests that run it in Miniflare
 images/
   app/, runner/, controller/      Dockerfiles for the Elixir releases
   sandbox/                        Python, Node, command server, dependency_files.yaml
@@ -147,7 +150,8 @@ images/
 starter/                          Dockerfile, pumphouse.yaml, AGENTS.md, placeholder page, caller workflow
 infra/edge/, infra/data/, infra/platform/
 
-acceptance/                       Live tests for the security boxes, and a written walkthrough for each milestone
+acceptance/                       Python scripts with the live tests for the security boxes, and a written walkthrough for each milestone
+acceptance/session.py, app.mjs    A temporary session for the live tests, and a browser that uses it
 acceptance/probes/                Programs that try to break out of a sandbox, preview, staging, or production pod
 spikes/                           Milestone 0 prototypes, deleted at the end of milestone 1
 
@@ -164,7 +168,7 @@ docs/teardown.md
 - Only the 13 boxes that prove the security design get automated tests in `acceptance/` against the real installation: `B1.5`, `B1.6`, `B1.7`, `B1.9`, `B1.13`, `B1.14`, `B1.16`, `B1.18`, `B1.19`, `B1.20`, `B1.21`, `B3.13`, and `B4.10`. Every other box is tested in CI with fakes, or checked in the walkthrough if only a real installation can show it.
 - A milestone is finished when its live security tests pass and a person has followed its walkthrough once on the real installation. The walkthrough is a short written procedure in `acceptance/` that uses the milestone's main path from start to finish.
 - If the work has to depart from this plan, this file changes in the same commit.
-- GitHub, Gemini, Cloud KMS, Turnstile, and Kubernetes each sit behind an Elixir behaviour, with a fake for tests. Ordinary CI uses no cloud account.
+- GitHub, Gemini, Cloud KMS, Turnstile, and Kubernetes are each called from one small module. Tests replace the service with a fake that answers over HTTP, so that they also cover the requests themselves. Ordinary CI uses no cloud account.
 
 ## Milestone 0: platform checks
 
