@@ -30,11 +30,17 @@ You need the owner's GitHub account, and a terminal in this repo with `.envrc` l
 1. Fork `walk-python` on GitHub, enable Actions in the fork, and push a branch named `changes/0001` with any edit.
 2. Open a pull request from it to `walk-python`. It gets no CI run in `walk-python`, no preview, and does not appear in Pumphouse. Close it and delete the fork.
 
+## Measure a day of idle cost
+
+1. Close the change in `walk-typescript` by closing its pull request on GitHub. Its preview disappears.
+2. Leave the preview in `walk-python` awake and use nothing for a full day.
+3. Record the day's cost by SKU in [docs/costs.md](../docs/costs.md#a-day-of-idle-billing). It has to project to less than $25 per month.
+
 ## Take the installation offline and back
 
-1. Run `make offline`. The app and both previews show the offline page, and `https://<domain>` still redirects to `www`.
+1. Run `make offline`. The app and the preview show the offline page, and `https://<domain>` still redirects to `www`.
 2. Run `make up`. It says that the installation is offline and changes nothing.
-3. Run `make online`. The app returns with both projects and their history, and both previews open again.
+3. Run `make online`. The app returns with both projects and their history, and the preview opens again.
 
 ## Delete the projects
 
