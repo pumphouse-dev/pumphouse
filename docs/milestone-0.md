@@ -1,6 +1,6 @@
 # Milestone 0: results of the platform checks
 
-Run on 2026-12-29 in the installation's Google Cloud project, in `us-central1`. The prototypes are in `spikes/`, and the checks are defined in the [build plan](changes/0000/build.md#milestone-0-platform-checks). Everything the checks created in Google Cloud and GitHub was deleted afterward with `spikes/teardown.sh`.
+Run on 2026-12-29 in the installation's Google Cloud project, in `us-central1`. The prototypes were in `spikes/`, which was deleted at the end of milestone 1 and can still be read [in the history](https://github.com/pumphouse-dev/pumphouse/tree/6e62d0e/spikes), and the checks are defined in the [build plan](changes/0000/build.md#milestone-0-platform-checks). Everything the checks created in Google Cloud and GitHub was deleted afterward with `spikes/teardown.sh`.
 
 | Check | Result | What changed |
 | ----- | ------ | ------------ |

@@ -153,7 +153,6 @@ infra/edge/, infra/data/, infra/platform/
 acceptance/                       Python scripts with the live tests for the security boxes, and a written walkthrough for each milestone
 acceptance/session.py, app.mjs    A temporary session for the live tests, and a browser that uses it
 acceptance/probes/                Programs that try to break out of a sandbox, preview, staging, or production pod
-spikes/                           Milestone 0 prototypes, deleted at the end of milestone 1
 
 docs/milestone-0.md               Results of the platform checks
 docs/costs.md                     Measured costs
