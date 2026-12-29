@@ -197,10 +197,9 @@ Pumphouse does not assume a framework, and only the [sandbox image](#agent-runs)
 ### Models and budgets
 
 - Every project and stage uses one model, which is set in the installation's configuration file. The default is `gemini-3.8-flash`.
-- Model calls start on Gemini's free tier, if its terms allow this use. If its rate limits interrupt runs too often, the owner switches to the paid tier by changing the configuration file and the API key.
-- A key's tier follows its Google Cloud project, and the installation's project needs billing for GKE. A free-tier key therefore comes from a second project without billing, which the owner creates by hand before `make up`.
-- Google can use free-tier prompts and responses to improve its products. Viewers can already see runs, so this exposes little more.
-- Each project has one monthly spending limit, which is $20 by default. Free-tier calls cost nothing, so they do not count toward it.
+- Model calls use Gemini's paid tier. The free tier allows only 20 requests per day for the default model, which is less than one run is likely to need, and its terms do not allow apps offered to people in the European Economic Area, Switzerland, or the United Kingdom. See [milestone 0](../../milestone-0.md#d-gemini-api).
+- A key's tier follows its Google Cloud project, so the key comes from a project with billing.
+- Each project has one monthly spending limit, which is $20 by default.
 - Before every model call, the runner checks with the app that the project's limit has not been reached. After the call, it reports the actual cost. Spending can go over the limit by at most the cost of the calls already in progress.
 - If the limit has been reached, the run ends and the change appears in the approval inbox. Once the owner raises the limit or a new month begins, a developer can continue the run.
 - Compute is limited by count. By default, each project can have three active runs, and the owner can change the limit. Rebases and conflict fixes do not count toward it.
@@ -384,7 +383,7 @@ Sandboxes and project pods reach the approved hosts only through a small proxy i
 - The proxy accepts only HTTPS connections. It checks both the host that the client asks for and the host named in the TLS handshake, and refuses the connection unless both are approved.
 - The proxy looks up hostnames itself, and refuses any that lead to a private, cluster, or metadata address.
 - Programs must support the standard proxy environment variables, which Pumphouse sets in every sandbox and project pod. Programs that ignore them have no outbound access.
-- The proxy has no Google identity, Kubernetes credentials, or secrets. It is an existing open source program, chosen in milestone 0.
+- The proxy has no Google identity, Kubernetes credentials, or secrets. It is Squid, which passed the checks in [milestone 0](../../milestone-0.md#a-outbound-proxy).
 
 Pumphouse's own pods do not use the proxy. The tunnel, app, controller, and runners can reach any public address, but only on the ports they use. The router can reach only the app and project pods.
 
@@ -492,7 +491,7 @@ The marketing site at `www.example.com` is not part of the installation.
 | Preview, staging, and production isolation             | gVisor, namespaces, and network policies  | Google Cloud                   |
 | Outbound traffic from sandboxes and projects           | Open source proxy in its own pod, on Spot | Google Cloud                   |
 | Container images                                       | Artifact Registry                         | Google Cloud                   |
-| Model                                                  | Gemini API                                | Google (free tier if enough)   |
+| Model                                                  | Gemini API                                | Google (paid tier)             |
 | Repos and CI                                           | GitHub and GitHub Actions                 | GitHub (free for public repos) |
 
 The Worker's free plan allows 100,000 requests per day across all hostnames. Its routes must be set to fail closed. Otherwise, traffic above the limit would skip the human check and the offline page.
@@ -504,7 +503,7 @@ The app cannot change the cluster itself. It records what should be running, and
 - Only the controller deploys. It reports whether each deployment became healthy, and the app updates the release or preview to match.
 - The controller has no public route and accepts no inbound traffic.
 - It can manage only the kinds of resources Pumphouse uses: project namespaces, quotas, network rules, routes, and workloads, plus runner and sandbox pods. It checks each request against fixed templates and cannot change its own permissions.
-- In Google Cloud, it can manage only the projects' image repositories and the rules that let each project's CI publish to them. It creates these with the project.
+- In Google Cloud, it can manage only the projects' image repositories and the rules that let each project's CI publish to them. It creates these with the project. A resource tag that it cannot change keeps it away from Pumphouse's own images.
 - [Secrets](#secrets) lists where each credential is kept and what can use it.
 
 The Worker is a small TypeScript program. The rest of Pumphouse's own code is Elixir.
@@ -656,7 +655,7 @@ The domain registration, the Google Cloud projects, the GitHub organization with
 | Running runner                 | $0.01 per hour (rough guess, to be checked in milestone 1)              |
 | Outbound proxy on Spot         | $1 (rough guess, to be checked in milestone 1)                          |
 | Signing key in Cloud KMS       | Less than $1 (rough guess, to be checked in milestone 1)                |
-| Gemini, per typical change     | $0 on the free tier. Paid: $1–2 at prices from 2027-01-01 (rough guess) |
+| Gemini, per typical change     | $1–2 at prices from 2027-01-01 (rough guess)                            |
 | Stored images                  | $0.10 per GB (rough guess, to be checked in milestone 1)                |
 | Domain                         | Varies, billed yearly                                                   |
 
@@ -672,7 +671,7 @@ Compute falls to about zero while the app is offline. Stored images and the data
 
 ### 0. Platform checks
 
-- [ ] Every item in [To verify during milestone 0](#to-verify-during-milestone-0) is tested with a small prototype. Its result is recorded, and this spec is updated wherever a fallback is needed.
+- [x] Every item in [To verify during milestone 0](#to-verify-during-milestone-0) is tested with a small prototype. Its result is recorded, and this spec is updated wherever a fallback is needed.
 
 ### 1. Thin slice
 
