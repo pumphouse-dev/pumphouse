@@ -27,7 +27,9 @@ defmodule Cli.MixProject do
     [
       {:protocol, in_umbrella: true},
       {:req, "~> 0.7.5"},
-      {:yaml_elixir, "~> 2.14"}
+      {:yaml_elixir, "~> 2.14"},
+      {:plug, "~> 1.18", only: :test},
+      {:bandit, "~> 1.16", only: :test}
     ]
   end
 end

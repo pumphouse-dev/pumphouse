@@ -1,0 +1,46 @@
+# Copy this file to installation.yaml, which Git ignores, and keep a private copy of it.
+# It holds no secrets, but it does hold your Google account. Run `make up` after any change.
+
+domain: example.com
+# The GitHub organization that holds the repo of every project, and this one.
+organization: example-org
+
+google_project: example-project
+region: us-central1
+# The database's disk lives in one zone.
+zone: us-central1-a
+
+owner:
+  # GitHub's numeric ID, because a username can change hands. See https://api.github.com/users/<name>.
+  github_id: 1
+  # The account that `gcloud auth list` shows.
+  google_account: you@example.com
+
+cloudflare:
+  # Quote these, because some of them look like numbers.
+  account_id: "00000000000000000000000000000000"
+  zone_id: "00000000000000000000000000000000"
+
+github:
+  organization_id: 1
+  app_id: 1
+  app_client_id: Iv1.example
+  app_installation_id: 1
+  oauth_client_id: Ov1.example
+
+model:
+  name: gemini-3.8-flash
+  # Dollars for a million tokens.
+  prices: { input: 1.50, cached: 0.15, output: 7.50 }
+
+# Google Cloud sends a warning as monthly spending gets close to this many dollars. It does not stop spending.
+budget_alert: 50
+
+# Sandboxes and project sites can reach only these hosts.
+approved_hosts:
+  - registry.npmjs.org
+  - pypi.org
+  - files.pythonhosted.org
+
+# The commit of this repo whose project-ci.yml every project uses. A project's results from any other are refused.
+accepted_workflow: "0000000000000000000000000000000000000000"

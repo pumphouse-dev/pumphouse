@@ -1,0 +1,220 @@
+# Every project's CI runs this workflow, at the one version that the installation accepts.
+#
+# Jobs that touch project code have no identity token, secrets, or cloud access. The two jobs that
+# can get an identity token never run project code or start its image.
+name: project-ci
+on:
+  workflow_call:
+
+permissions: {}
+
+env:
+  APP_URL: https://app.pumphouse.dev
+  REGISTRY: us-central1-docker.pkg.dev
+  GOOGLE_PROJECT: pumphouse-dev
+  IDENTITY_PROVIDER: projects/777736737033/locations/global/workloadIdentityPools/pumphouse-ci/providers/github
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: { contents: read }
+    env:
+      # This is a copy of images/sandbox/dependency_files.yaml, and a test keeps the two the same.
+      DEPENDENCY_FILES: >-
+        {"python": {"manifests": ["pyproject.toml", "requirements.in", "Pipfile", "setup.py", "setup.cfg"],
+        "lockfiles": ["requirements.txt", "uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock", "pylock.toml"],
+        "settings": ["pip.conf", "uv.toml", "poetry.toml", ".pypirc"]},
+        "node": {"manifests": ["package.json"],
+        "lockfiles": ["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"],
+        "settings": [".npmrc", ".yarnrc", ".yarnrc.yml", "pnpm-workspace.yaml", ".pnpmfile.cjs"]}}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - name: Dependencies are locked
+        shell: python3 {0}
+        run: |
+          import json, os, pathlib, re, subprocess, sys, tomllib
+
+          FILES = json.loads(os.environ["DEPENDENCY_FILES"])
+          paths = [pathlib.PurePosixPath(p) for p in subprocess.check_output(["git", "ls-files", "-z"], text=True).split("\0") if p]
+
+
+          def has_dependencies(path):
+              text = pathlib.Path(path).read_text(errors="replace")
+              try:
+                  if path.name == "package.json":
+                      data = json.loads(text)
+                      return any(data.get(k) for k in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"))
+                  if path.name == "pyproject.toml":
+                      data = tomllib.loads(text)
+                      project, tools = data.get("project", {}), data.get("tool", {})
+                      poetry = tools.get("poetry", {})
+                      return any([project.get("dependencies"), project.get("optional-dependencies"), project.get("dynamic"),
+                                  data.get("dependency-groups"), tools.get("uv", {}).get("dev-dependencies"),
+                                  set(poetry.get("dependencies", {})) - {"python"}, poetry.get("group"), poetry.get("dev-dependencies")])
+              except (ValueError, AttributeError, TypeError):
+                  return True
+              if path.name == "setup.cfg":
+                  return "install_requires" in text or "extras_require" in text
+              return bool(re.sub(r"(?m)^\s*#.*$", "", text).strip())
+
+
+          errors = []
+          for language, kinds in FILES.items():
+              locked = {p.parent for p in paths if p.name in kinds["lockfiles"]}
+              for path in paths:
+                  if path.name in kinds["manifests"] and has_dependencies(path) and not locked & set(path.parents):
+                      errors.append(f"{path} lists dependencies, but no lockfile covers it.")
+
+          # Without exact versions and hashes, a requirements file does not decide what is installed.
+          for path in paths:
+              if re.fullmatch(r"requirements.*\.txt", path.name):
+                  text = pathlib.Path(path).read_text(errors="replace").replace("\\\n", " ")
+                  for line in filter(None, (re.sub(r"(^|\s)#.*", "", line).strip() for line in text.splitlines())):
+                      if not line.startswith("-") and not re.match(r"[A-Za-z0-9._-]+(\[[^\]]*\])?\s*==\s*[^\s*;]+(\s|;).*--hash=", line):
+                          errors.append(f"{path}: {line[:80]} needs an exact version and a hash.")
+
+          print("\n".join(errors) or "Every dependency is locked.")
+          sys.exit(bool(errors))
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.14" }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: "26.15.1", package-manager-cache: false }
+
+      # Project code runs from here on.
+      - name: Setup
+        run: bash -c "$(yq -er '.setup' pumphouse.yaml)"
+
+      - name: Setup did not change what is installed
+        run: |
+          names=$(jq -r '[.[] | .manifests + .lockfiles + .settings] | add | .[]' <<< "$DEPENDENCY_FILES")
+          changed=$(git status --porcelain --untracked-files=all | cut -c4- | while read -r path; do
+            if grep -qxF "$(basename "$path")" <<< "$names"; then echo "$path"; fi
+          done)
+          if [ -n "$changed" ]; then printf 'The setup command changed these files:\n%s\n' "$changed"; exit 1; fi
+
+      - name: Lint
+        run: bash -c "$(yq -er '.lint' pumphouse.yaml)"
+      - name: Test
+        run: bash -c "$(yq -er '.test' pumphouse.yaml)"
+      - name: Build
+        run: bash -c "$(yq -er '.build' pumphouse.yaml)"
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - name: Build the image
+        run: docker build --tag image .
+
+      # The container gets the same user, privileges, and memory as it does in the cluster.
+      - name: The image becomes healthy
+        run: |
+          path=$(yq -er '.health' pumphouse.yaml)
+          if ! [[ $path =~ ^/[A-Za-z0-9._~/-]*$ ]]; then echo "The health path in pumphouse.yaml is not valid."; exit 1; fi
+          docker run --detach --name web --user 10001 --cap-drop ALL --security-opt no-new-privileges \
+            --memory 256m --env PORT=8080 --publish 127.0.0.1:8080:8080 image
+          for _ in $(seq 60); do
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:8080$path")" = 200 ]; then
+              echo "The health check passed."; docker rm --force web; exit 0
+            fi
+            sleep 1
+          done
+          echo "$path did not answer with status 200 within a minute. This is the end of the container's log:"
+          docker logs --tail 100 web
+          exit 1
+
+      - run: docker save image --output image.tar
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: image, path: image.tar, retention-days: 1, compression-level: 1 }
+
+  publish:
+    needs: [check, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: { id-token: write }
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: image }
+
+      # The image is copied as a file and never started. A new project's permission to publish can
+      # take minutes to reach every part of Google Cloud, so a refusal is tried again.
+      - name: Publish the image
+        id: push
+        run: |
+          project=${GITHUB_REPOSITORY#*/}
+          case $GITHUB_REF in
+            refs/heads/main) target="p-$project-releases/web:$GITHUB_SHA" ;;
+            refs/heads/changes/*) target="p-$project-previews/web:${GITHUB_REF#refs/heads/changes/}-$GITHUB_SHA" ;;
+            *) echo "This branch does not publish images."; exit 1 ;;
+          esac
+          sign_in() {
+            local identity
+            identity=$(curl -sSf --max-time 20 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=pumphouse-images" | jq -er .value) || return 1
+            jq -n --arg token "$identity" --arg provider "//iam.googleapis.com/$IDENTITY_PROVIDER" '{
+              audience: $provider, subjectToken: $token,
+              grantType: "urn:ietf:params:oauth:grant-type:token-exchange",
+              requestedTokenType: "urn:ietf:params:oauth:token-type:access_token",
+              subjectTokenType: "urn:ietf:params:oauth:token-type:jwt",
+              scope: "https://www.googleapis.com/auth/cloud-platform"}' |
+              curl -sSf --max-time 20 -H 'content-type: application/json' --data @- https://sts.googleapis.com/v1/token |
+              jq -er .access_token
+          }
+          deadline=$((SECONDS + 300))
+          until token=$(sign_in) && echo "::add-mask::$token" &&
+            echo "$token" | skopeo login --username oauth2accesstoken --password-stdin "$REGISTRY" &&
+            skopeo copy --digestfile digest docker-archive:image.tar "docker://$REGISTRY/$GOOGLE_PROJECT/$target"; do
+            if [ $SECONDS -ge $deadline ]; then echo "Google Cloud did not accept the image."; exit 1; fi
+            sleep 15
+          done
+          echo "digest=$(cat digest)" >> "$GITHUB_OUTPUT"
+
+  report:
+    needs: [check, image, publish]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { id-token: write }
+    steps:
+      # The results are GitHub's own record of how each job ended.
+      - name: Report to Pumphouse
+        env:
+          CHECK: ${{ needs.check.result }}
+          IMAGE: ${{ needs.image.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          project=${GITHUB_REPOSITORY#*/}
+          case $GITHUB_REF in
+            refs/heads/main) method=PATCH path="/api/projects/$project/releases/$GITHUB_SHA" ;;
+            refs/heads/changes/*) method=POST path="/api/projects/$project/changes/${GITHUB_REF#refs/heads/changes/}/results" ;;
+            *) echo "This branch has no results to report."; exit 1 ;;
+          esac
+          body=$(jq -n --arg commit "$GITHUB_SHA" --arg check "$CHECK" --arg image "$IMAGE" --arg publish "$PUBLISH" \
+            --arg digest "$DIGEST" '{$commit, $check, $image, $publish} + if $digest == "" then {} else {$digest} end')
+          deadline=$((SECONDS + ${PATIENCE:-300}))
+          while true; do
+            identity=$(curl -sS --max-time 20 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$APP_URL" | jq -r '.value // empty')
+            status=$(curl -s -o reply -w '%{http_code}' --max-time 20 -X "$method" "$APP_URL$path" \
+              -H "Authorization: Bearer $identity" -H 'content-type: application/json' --data "$body") || true
+            case $status in
+              2*) echo "Pumphouse has the result."; exit 0 ;;
+              4*) if [ "$status" != 429 ]; then echo "Pumphouse refused the result ($status):"; head -c 500 reply; exit 1; fi ;;
+            esac
+            if [ $SECONDS -ge $deadline ]; then
+              echo "Pumphouse could not be reached (status $status). It may be offline. Run this job again once it is back."
+              exit 1
+            fi
+            sleep "${PAUSE:-10}"
+          done
