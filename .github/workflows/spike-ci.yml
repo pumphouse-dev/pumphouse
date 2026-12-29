@@ -1,0 +1,47 @@
+# This is a temporary workflow for the milestone 0 platform checks.
+name: spike-ci
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm that this job cannot get an identity token
+        run: |
+          if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then echo "identity token available"; exit 1; fi
+      - run: |
+          printf 'FROM scratch\nLABEL commit=%s\n' "$GITHUB_SHA" > Dockerfile
+          docker build -t image .
+          docker save image -o image.tar
+      - uses: actions/upload-artifact@v4
+        with: {name: image, path: image.tar}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: {id-token: write}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: image}
+      - name: Try every repository, and print which ones accept the image
+        env:
+          PROVIDER: projects/777736737033/locations/global/workloadIdentityPools/spike-github/providers/spike-github
+        run: |
+          jwt=$(curl -sS --max-time 20 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=spike" | jq -r .value)
+          echo "$jwt" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq -c '{sub,job_workflow_ref,job_workflow_sha,repository,repository_id,ref,sha,event_name}' | sed 's/^/CLAIMS /' || true
+          reply=$(curl -sS --max-time 20 https://sts.googleapis.com/v1/token -H 'content-type: application/json' -d "$(jq -n --arg t "$jwt" --arg p "//iam.googleapis.com/$PROVIDER" '{audience:$p,grantType:"urn:ietf:params:oauth:grant-type:token-exchange",requestedTokenType:"urn:ietf:params:oauth:token-type:access_token",scope:"https://www.googleapis.com/auth/cloud-platform",subjectTokenType:"urn:ietf:params:oauth:token-type:jwt",subjectToken:$t}')")
+          token=$(echo "$reply" | jq -r '.access_token // empty')
+          if [ -z "$token" ]; then echo "RESULT signin REFUSED $(echo "$reply" | jq -c .)"; exit 0; fi
+          echo "::add-mask::$token"
+          echo "RESULT signin ACCEPTED"
+          docker load -qi image.tar
+          host=us-central1-docker.pkg.dev
+          echo "$token" | docker login -u oauth2accesstoken --password-stdin "https://$host" >/dev/null 2>&1
+          for target in spike-p-a-previews spike-p-a-releases spike-p-b-previews spike-p-b-releases spike-images; do
+            name="$host/pumphouse-dev/$target/web:$GITHUB_RUN_ID"
+            docker tag image "$name"
+            if out=$(docker push "$name" 2>&1); then echo "RESULT $target ACCEPTED"; else echo "RESULT $target REFUSED $(echo "$out" | tail -1 | cut -c1-160)"; fi
+          done
