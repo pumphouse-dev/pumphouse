@@ -24,9 +24,9 @@ defmodule Cli.Cluster do
     end
   end
 
-  @doc "GKE adds the kind of object that mounts secrets some minutes after it creates a cluster."
+  @doc "GKE adds the kind of object that mounts secrets a minute or two after it creates a cluster."
   def wait_for_secret_mounts(%World{} = world, tries) do
-    kind = "customresourcedefinition/secretproviderclasses.secrets-store-gke.x-k8s.io"
+    kind = "customresourcedefinition/secretproviderclasses.secrets-store.csi.x-k8s.io"
 
     case kubectl(world, ["get", kind, "--output=name"]) do
       {:ok, _} ->

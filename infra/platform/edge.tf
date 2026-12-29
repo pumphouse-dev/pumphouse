@@ -1,7 +1,7 @@
 # The tunnel token reaches cloudflared as a file, through cloudflared's own identity.
 resource "kubernetes_manifest" "tunnel_token" {
   manifest = {
-    apiVersion = "secrets-store-gke.x-k8s.io/v1"
+    apiVersion = "secrets-store.csi.x-k8s.io/v1"
     kind       = "SecretProviderClass"
     metadata   = { name = "tunnel-token", namespace = kubernetes_namespace_v1.all["edge"].metadata[0].name }
     spec = {
