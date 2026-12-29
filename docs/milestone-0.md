@@ -6,8 +6,8 @@ Run on 2026-12-29 in the installation's Google Cloud project, in `us-central1`. 
 | ----- | ------ | ------------ |
 | A. Outbound proxy | Passed with Squid | Three settings that Squid needs to be safe |
 | B. Sandbox isolation | Passed | A first command takes about 2 minutes 16 seconds when a new node is needed, and 9 to 13 seconds otherwise. The owner accepted this on 2026-12-29. |
-| C. gVisor everywhere | Passed, within the cost estimates | A disk quota limits the cluster to five nodes until the owner raises it |
-| D. Gemini API | Fallback needed: the paid tier | Tool calls work with `store: false`, but the free tier allows too few requests. The default model is still untested. |
+| C. gVisor everywhere | Passed, within the cost estimates | A disk quota limited the cluster to five nodes, and was raised |
+| D. Gemini API | Fallback needed: the paid tier | Tool calls work with `store: false`, including on the default model, but the free tier allows too few requests. |
 | E. Image publishing rules | Passed with a different rule for the controller | The controller is limited by a resource tag, not by repository names |
 | F. GitHub rules | Passed | Nothing |
 
@@ -63,7 +63,7 @@ Autopilot accepted gVisor pods as small as 50m CPU and 64 MiB without raising th
 
 At rest, the Python app used 79 MiB, the Node app 140 MiB after an install, the runner 150 MiB, and the sandbox 210 MiB.
 
-**Disk quota.** Each Autopilot node takes 100 GB of SSD, and the project's limit is 500 GB per region. The sixth node was refused with a quota error, and pods waited for several minutes. Production and Spot pods use separate nodes, so a few runs at once can reach the limit. The owner should raise "Persistent Disk SSD (GB)" in the cluster's region before milestone 1 finishes. The limit of eight external addresses per region is next.
+**Disk quota.** Each Autopilot node takes 100 GB of SSD, and the project's limit is 500 GB per region. The sixth node was refused with a quota error, and pods waited for several minutes. Production and Spot pods use separate nodes, so a few runs at once can reach the limit. Google raised "Persistent Disk SSD (GB)" in `us-central1` to 1,000 GB on the same day. The next limit is eight external addresses per region, which allows about eight nodes.
 
 ## D. Gemini API
 
@@ -71,7 +71,7 @@ At rest, the Python app used 79 MiB, the Node app 140 MiB after an install, the 
 - **Tool calls.** They work with `store: false` when each request repeats the full history, with the model's steps sent back unchanged. A runner in the cluster completed a loop with `gemini-3.6-flash`, and its commands ran in a sandbox. `gemini-3.5-flash-lite` also worked, with canned answers.
 - **Limits.** The free tier allows 20 requests per day for `gemini-3.8-flash`. The API stated this limit when it refused a request. One agent run is likely to need more, so the free tier is not usable.
 - **Prepaid credit.** The paid tier requires prepaid credit on this billing account. Without any, the API answers 402 with the code `payment_required`. The runner has to end the run on this answer and not wait and retry, because only the owner can fix it.
-- **Not tested.** `gemini-3.8-flash` never completed a request. It returned 503 or timed out until the daily limit was reached. Step 1.13 should begin by running `spikes/check_d.exs` with a paid key.
+- **Default model.** On the free tier, `gemini-3.8-flash` returned 503 or timed out until the daily limit was reached. With a paid key, three loops out of three finished, each with two tool calls and canned answers.
 
 ## E. Image publishing rules
 
