@@ -678,32 +678,34 @@ Compute falls to about zero while the app is offline. Stored images and the data
 
 One developer and two projects, one in Python and one in TypeScript, each from intent to a live preview. This milestone covers that path, continuing a run that was interrupted, the isolation the path depends on, deleting projects, and the offline switch. Until milestone 4, creating a project skips its first staging and production deployments.
 
+The boxes that are still open need a person, and are covered by the [walkthrough](../../../acceptance/milestone-1.md).
+
 - [ ] The owner named in the configuration file signs in with GitHub without an invitation or a captcha.
 - [ ] A developer takes a change from intent to a live preview using only a browser, in both the Python and TypeScript projects.
-- [ ] Both projects begin from the same starter project, and neither needs language-specific code in Pumphouse beyond the sandbox image and the approved host list.
-- [ ] No code is edited before `build.md` is approved, except to resolve conflicts in code that already exists.
-- [ ] Requests without a human session are rejected by pages, LiveView connections, and the API, while previews open without one.
-- [ ] A test inside the sandbox cannot find credentials, reach a runner, look up an outside DNS name, or reach a host that is not approved, even one that shares an approved host's IP address.
-- [ ] A sandbox accepts connections only from its own run's runner. Another run's runner, another sandbox, and a preview are all refused.
-- [ ] Git hooks and Git configuration planted in the sandbox never run in the runner, and a patch that fails validation is not pushed, including one that edits another change's folder. A Git bundle is always refused, including one that contains malformed Git objects.
-- [ ] A preview cannot set or replace a session cookie used by the app.
-- [ ] Scripts planted in a stage file, a diff, or command output never run in the app. HTML comments and invisible characters in them are visible to the approver.
-- [ ] No page of the app can be shown in a frame, including from a preview.
-- [ ] A sign-in callback with a missing, reused, or mismatched `state` is refused, and no GitHub user token is stored.
-- [ ] The GitHub App cannot change a repo in its organization that it did not create, except the placeholder.
-- [ ] The identities of the app, runners, controller, and CI cannot read Terraform state, and the app can sign with the GitHub App's private key but cannot read it.
-- [ ] An instruction posted as a GitHub issue, comment, or review never reaches an agent.
-- [ ] A test inside a preview cannot find credentials or the Worker's secret, or reach the cluster API, the metadata service, the app, another preview, or a host that is not approved, even one that shares an approved host's IP address. It cannot look up outside DNS names.
-- [ ] A runner's token is refused for any other run, and after its own run ends.
-- [ ] The app pod's own credentials cannot change the cluster.
-- [ ] Project code running in CI cannot obtain an identity token, and CI cannot reach the cluster.
-- [ ] The runner rejects a patch that changes a workflow file, GitHub refuses the same change pushed with a runner's token, and Pumphouse and Google Cloud refuse results and images that do not come from the shared workflow at the accepted version, or that come from a different repo with the same name.
+- [x] Both projects begin from the same starter project, and neither needs language-specific code in Pumphouse beyond the sandbox image and the approved host list.
+- [x] No code is edited before `build.md` is approved, except to resolve conflicts in code that already exists.
+- [x] Requests without a human session are rejected by pages, LiveView connections, and the API, while previews open without one.
+- [x] A test inside the sandbox cannot find credentials, reach a runner, look up an outside DNS name, or reach a host that is not approved, even one that shares an approved host's IP address.
+- [x] A sandbox accepts connections only from its own run's runner. Another run's runner, another sandbox, and a preview are all refused.
+- [x] Git hooks and Git configuration planted in the sandbox never run in the runner, and a patch that fails validation is not pushed, including one that edits another change's folder. A Git bundle is always refused, including one that contains malformed Git objects.
+- [x] A preview cannot set or replace a session cookie used by the app.
+- [x] Scripts planted in a stage file, a diff, or command output never run in the app. HTML comments and invisible characters in them are visible to the approver.
+- [x] No page of the app can be shown in a frame, including from a preview.
+- [x] A sign-in callback with a missing, reused, or mismatched `state` is refused, and no GitHub user token is stored.
+- [x] The GitHub App cannot change a repo in its organization that it did not create, except the placeholder.
+- [x] The identities of the app, runners, controller, and CI cannot read Terraform state, and the app can sign with the GitHub App's private key but cannot read it.
+- [x] An instruction posted as a GitHub issue, comment, or review never reaches an agent.
+- [x] A test inside a preview cannot find credentials or the Worker's secret, or reach the cluster API, the metadata service, the app, another preview, or a host that is not approved, even one that shares an approved host's IP address. It cannot look up outside DNS names.
+- [x] A runner's token is refused for any other run, and after its own run ends.
+- [x] The app pod's own credentials cannot change the cluster.
+- [x] Project code running in CI cannot obtain an identity token, and CI cannot reach the cluster.
+- [x] The runner rejects a patch that changes a workflow file, GitHub refuses the same change pushed with a runner's token, and Pumphouse and Google Cloud refuse results and images that do not come from the shared workflow at the accepted version, or that come from a different repo with the same name.
 - [ ] A pull request from a fork gets no CI run, secrets, or preview.
-- [ ] CI fails when a dependency manifest has no lockfile, or when the setup command changes the lockfile.
-- [ ] `make offline` shows the offline page on the app and every project site and scales everything to zero, even when the app is not responding. The bare domain still redirects to `www`, and `make online` restores the app, its history, every project, and their open previews. Once projects have releases, staging and production sites run the same images as before, and rollback still works.
-- [ ] `make up` changes nothing, and says why, if `make offline` took the installation down.
-- [ ] Deleting a project removes its sites, namespaces, images, cloud access, GitHub repo, and records. If a step fails, deletion is retried until it finishes.
-- [ ] `make destroy PROJECT=<name>` has the same result as deleting the project in the app, and leaves every other project unchanged. If the app is offline or not responding, it changes nothing and says why.
+- [x] CI fails when a dependency manifest has no lockfile, or when the setup command changes the lockfile.
+- [x] `make offline` shows the offline page on the app and every project site and scales everything to zero, even when the app is not responding. The bare domain still redirects to `www`, and `make online` restores the app, its history, every project, and their open previews. Once projects have releases, staging and production sites run the same images as before, and rollback still works.
+- [x] `make up` changes nothing, and says why, if `make offline` took the installation down.
+- [x] Deleting a project removes its sites, namespaces, images, cloud access, GitHub repo, and records. If a step fails, deletion is retried until it finishes.
+- [x] `make destroy PROJECT=<name>` has the same result as deleting the project in the app, and leaves every other project unchanged. If the app is offline or not responding, it changes nothing and says why.
 
 ### 2. Team
 
@@ -772,6 +774,8 @@ One developer and two projects, one in Python and one in TypeScript, each from i
 ## To verify during milestone 1
 
 The step that first depends on each of these tests it before anything else.
+
+The first three passed on 2026-12-29, and no fallback was needed. A page stayed connected for 63 minutes and reconnected within 10 seconds when the app's pod was replaced. The last one comes to about $17 per month [at list prices](../../costs.md), and still needs a day of billing data.
 
 - A Worker can sit in front of a Cloudflare Tunnel using a wildcard hostname on the free plan. The fallback is to create DNS records for each project through Cloudflare's API.
 - LiveView connections stay open reliably through the Worker and the tunnel.
