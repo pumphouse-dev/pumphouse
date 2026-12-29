@@ -1,0 +1,304 @@
+defmodule PumphouseWeb.Components do
+  @moduledoc "The parts that pages share. Text from outside the app is only ever shown through `untrusted` and `markdown`."
+  use Phoenix.Component
+  alias Pumphouse.Changes.{Change, Gates}
+  alias Pumphouse.Content.{Markdown, Text}
+
+  attr :flash, :map, required: true
+  attr :actor, :map, required: true
+  attr :crumbs, :list, default: [], doc: "Pairs of a label and a path"
+  attr :wide, :boolean, default: false
+  slot :inner_block, required: true
+
+  def page(assigns) do
+    ~H"""
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="top">
+      <nav aria-label="Breadcrumb">
+        <a class="brand" href="/projects"><span class="mark" aria-hidden="true"></span>Pumphouse</a>
+        <span :for={{label, path} <- @crumbs} class="crumb"><.link navigate={path}>{label}</.link></span>
+      </nav>
+      <div class="who">
+        <span :if={@actor.person}>{@actor.person.username}</span>
+        <span class="muted">{role_name(@actor.role)}</span>
+        <a :if={!@actor.person} href="/session">Sign in</a>
+        <form action="/api/session" method="post">
+          <input type="hidden" name="_method" value="delete" />
+          <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+          <button class="quiet" type="submit">{if @actor.person, do: "Sign out", else: "End session"}</button>
+        </form>
+      </div>
+    </header>
+    <div class="flash" role="alert" aria-live="assertive">
+      <p :if={message = Phoenix.Flash.get(@flash, :error)} class="error">
+        <.icon name="fail" /> {message}
+      </p>
+      <p :if={message = Phoenix.Flash.get(@flash, :info)}><.icon name="pass" /> {message}</p>
+    </div>
+    <main id="content" class={@wide && "wide"}>{render_slot(@inner_block)}</main>
+    """
+  end
+
+  defp role_name(:owner), do: "Owner"
+  defp role_name(:developer), do: "Developer"
+  defp role_name(:viewer), do: "Viewer"
+
+  attr :name, :string, required: true
+
+  def icon(assigns) do
+    ~H"""
+    <svg
+      class={"icon #{@name}"}
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.75"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <path :if={@name == "pass"} d="M3 8.5l3.2 3.2L13 5" />
+      <path :if={@name == "fail"} d="M8 1.8l6.6 11.7H1.4zM8 6.3v3.2M8 11.6v.1" />
+      <path :if={@name == "wait"} d="M8 4.2V8l2.4 1.6M8 1.8a6.2 6.2 0 100 12.4A6.2 6.2 0 008 1.8z" />
+      <path :if={@name == "live"} d="M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z" />
+    </svg>
+    """
+  end
+
+  attr :tone, :atom, values: [:muted, :action, :busy, :bad], required: true
+  slot :inner_block, required: true
+
+  def badge(assigns) do
+    ~H"""
+    <span class={"badge #{@tone}"}><.icon name={badge_icon(@tone)} />{render_slot(@inner_block)}</span>
+    """
+  end
+
+  defp badge_icon(:muted), do: "pass"
+  defp badge_icon(:action), do: "live"
+  defp badge_icon(:busy), do: "wait"
+  defp badge_icon(:bad), do: "fail"
+
+  attr :state, :atom, required: true
+
+  def run_badge(assigns) do
+    ~H"""
+    <.badge tone={run_tone(@state)}>{run_name(@state)}</.badge>
+    """
+  end
+
+  defp run_tone(state) when state in [:queued, :starting, :running], do: :busy
+  defp run_tone(state) when state in [:finished, :stopped], do: :muted
+  defp run_tone(state) when state in [:interrupted, :over_budget, :failed], do: :bad
+
+  defp run_name(:queued), do: "Queued"
+  defp run_name(:starting), do: "Starting"
+  defp run_name(:running), do: "Running"
+  defp run_name(:finished), do: "Finished"
+  defp run_name(:stopped), do: "Stopped"
+  defp run_name(:interrupted), do: "Interrupted"
+  defp run_name(:over_budget), do: "Limit reached"
+  defp run_name(:failed), do: "Failed"
+
+  attr :state, :atom, required: true
+
+  def project_badge(assigns) do
+    ~H"""
+    <.badge :if={@state == :creating} tone={:busy}>Creating</.badge>
+    <.badge :if={@state == :active} tone={:muted}>Ready</.badge>
+    <.badge :if={@state == :deleting} tone={:busy}>Being deleted</.badge>
+    """
+  end
+
+  attr :preview, :any, required: true
+
+  def preview_badge(assigns) do
+    ~H"""
+    <.badge :if={@preview.state == :pending} tone={:busy}>Preview deploying</.badge>
+    <.badge :if={@preview.state == :healthy} tone={:muted}>Preview live</.badge>
+    <.badge :if={@preview.state == :failed} tone={:bad}>Preview failed</.badge>
+    <.badge :if={@preview.state in [:removing, :removed]} tone={:muted}>Preview removed</.badge>
+    """
+  end
+
+  attr :result, :any, required: true
+
+  def ci_badge(assigns) do
+    ~H"""
+    <.badge :if={@result.state == :running} tone={:busy}>CI running</.badge>
+    <.badge :if={@result.state == :passed} tone={:muted}>CI passed</.badge>
+    <.badge :if={@result.state in [:failed, :unreported]} tone={:bad}>CI failed</.badge>
+    """
+  end
+
+  attr :change, :map, required: true
+  attr :project, :map, required: true
+
+  @doc "A change's five gates in order. Only a gate that waits for a person is bright."
+  def gates(assigns) do
+    assigns =
+      assign(
+        assigns,
+        :gates,
+        for(name <- Gates.names(), do: Enum.find(assigns.change.gates, &(&1.name == name)))
+      )
+
+    ~H"""
+    <ol class="gates" aria-label="Gates">
+      <li :for={gate <- @gates} class={gate.state}>
+        <span class="valve" aria-hidden="true"></span>
+        <.link
+          :if={gate.name in [:intent, :spec, :build]}
+          navigate={"/projects/#{@project.name}/changes/#{Change.label(@change)}/#{gate.name}"}
+        >{gate_name(gate.name)}</.link>
+        <span :if={gate.name in [:test, :pull_request]}>{gate_name(gate.name)}</span>
+        <small>{gate_state(gate.state)}</small>
+      </li>
+    </ol>
+    """
+  end
+
+  def gate_name(:intent), do: "Intent"
+  def gate_name(:spec), do: "Spec"
+  def gate_name(:build), do: "Build"
+  def gate_name(:test), do: "Test"
+  def gate_name(:pull_request), do: "Pull request"
+  defp gate_state(:closed), do: "Not ready"
+  defp gate_state(:waiting), do: "Needs a decision"
+  defp gate_state(:approved), do: "Approved"
+  def stage_name(:code), do: "Code"
+  def stage_name(stage), do: gate_name(stage)
+
+  attr :changes, :list, required: true
+  attr :project, :map, required: true
+
+  def change_list(assigns) do
+    ~H"""
+    <p :if={@changes == []} class="muted">There are no changes yet.</p>
+    <ul :if={@changes != []} class="rows">
+      <li :for={change <- @changes}>
+        <.link navigate={"/projects/#{@project.name}/changes/#{Change.label(change)}"}>
+          <code>{Change.label(change)}</code>
+          <span class="grow"><.untrusted text={change.title} /></span>
+        </.link>
+        <.badge :if={gate = waiting_gate(change)} tone={:action}>
+          {gate_name(gate)} needs a decision
+        </.badge>
+        <.preview_badge :if={change.preview} preview={change.preview} />
+      </li>
+    </ul>
+    """
+  end
+
+  def waiting_gate(%Change{gates: gates}),
+    do:
+      Enum.find(Gates.names(), fn name ->
+        Enum.any?(gates, &(&1.name == name and &1.state == :waiting))
+      end)
+
+  @doc "Reminds people who can read what they write."
+  def public_notice(assigns) do
+    ~H"""
+    <p class="notice muted">
+      This is public. Anyone can read intents, specs, and builds on GitHub, and anyone can open previews and staging sites. Viewers can see comments and run history.
+    </p>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :label, :string, required: true
+  attr :placeholder, :string, default: nil
+  attr :button, :string, required: true
+  attr :event, :string, required: true
+  attr :rows, :integer, default: 3
+
+  def write_box(assigns) do
+    ~H"""
+    <form id={@id} phx-submit={@event} class="write">
+      <label for={"#{@id}-text"}>{@label}</label>
+      <textarea
+        id={"#{@id}-text"}
+        name="text"
+        rows={@rows}
+        maxlength="20000"
+        placeholder={@placeholder}
+        required
+      ></textarea>
+      <button class="button primary" type="submit" phx-disable-with="Sending">{@button}</button>
+    </form>
+    """
+  end
+
+  attr :text, :string, required: true
+  attr :terminal, :boolean, default: false
+
+  @doc "Untrusted plain text, with markers for characters that cannot be seen."
+  def untrusted(assigns) do
+    parts = if assigns.terminal, do: Text.terminal(assigns.text), else: Text.exact(assigns.text)
+    # Spaces matter here, so this HTML is not written as a template, which could add some.
+    assigns = assign(assigns, :html, {:safe, Text.html(parts)})
+    ~H"{@html}"
+  end
+
+  attr :text, :string, required: true
+
+  @doc "Untrusted Markdown. If rendering it hides any words, its source is shown as well."
+  def markdown(assigns) do
+    {html, hides_words?} = Markdown.render(assigns.text)
+    assigns = assign(assigns, html: html, hides_words?: hides_words?)
+
+    ~H"""
+    <article class="markdown">{@html}</article>
+    <p :if={@hides_words?} class="error">
+      <.icon name="fail" />
+      Some text in this file is not visible above. Read the source before you decide.
+    </p>
+    <details open={@hides_words?} class="source">
+      <summary>Source</summary>
+      <pre><.untrusted text={@text} /></pre>
+    </details>
+    """
+  end
+
+  attr :files, :list, required: true
+
+  def diff(assigns) do
+    ~H"""
+    <details :for={file <- @files} class="diff" open={length(@files) <= 10}>
+      <summary>
+        <code><.untrusted text={file.path} /></code>
+        <span :if={!file.planned and not String.starts_with?(file.path, "changes/")} class="muted">Not in the plan</span>
+      </summary>
+      <pre :if={file.patch}>{patch(file.patch)}</pre>
+      <p :if={!file.patch} class="muted">
+        GitHub does not show a diff for this file. It is binary, renamed, or too large.
+      </p>
+    </details>
+    """
+  end
+
+  defp patch(patch) do
+    lines =
+      for line <- String.split(patch, "\n") do
+        [~s(<span class="), line_class(line), ~s(">), Text.html(Text.exact(line)), "</span>\n"]
+      end
+
+    {:safe, lines}
+  end
+
+  defp line_class("+" <> _), do: "added"
+  defp line_class("-" <> _), do: "removed"
+  defp line_class("@@" <> _), do: "hunk"
+  defp line_class(_line), do: "same"
+
+  attr :at, :any, required: true
+
+  def time(assigns) do
+    ~H"""
+    <time :if={@at} datetime={DateTime.to_iso8601(@at)}>{Calendar.strftime(@at, "%Y-%m-%d %H:%M")} UTC</time>
+    """
+  end
+
+  def money(microdollars) when is_integer(microdollars),
+    do: "$" <> :erlang.float_to_binary(microdollars / 1_000_000, decimals: 2)
+end
