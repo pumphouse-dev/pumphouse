@@ -48,6 +48,7 @@ resource "kubernetes_deployment_v1" "proxy" {
           port { container_port = 3128 }
           security_context {
             allow_privilege_escalation = false
+            run_as_non_root            = true
             capabilities { drop = ["ALL"] }
           }
           readiness_probe {

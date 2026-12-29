@@ -43,6 +43,7 @@ resource "kubernetes_deployment_v1" "cloudflared" {
           args  = ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "run", "--token-file", "/secrets/tunnel-token"]
           security_context {
             allow_privilege_escalation = false
+            run_as_non_root            = true
             read_only_root_filesystem  = true
             capabilities { drop = ["ALL"] }
           }
@@ -121,6 +122,7 @@ resource "kubernetes_deployment_v1" "caddy" {
           }
           security_context {
             allow_privilege_escalation = false
+            run_as_non_root            = true
             read_only_root_filesystem  = true
             # The image's program will not start without this one, although it never uses it.
             capabilities {
