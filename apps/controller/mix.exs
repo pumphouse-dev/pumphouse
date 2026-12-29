@@ -26,7 +26,8 @@ defmodule Controller.MixProject do
   defp deps do
     [
       {:protocol, in_umbrella: true},
-      {:req, "~> 0.7.5"}
+      {:req, "~> 0.7.5"},
+      {:bandit, "~> 1.16", only: :test}
     ]
   end
 end

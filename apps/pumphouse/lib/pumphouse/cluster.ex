@@ -130,6 +130,9 @@ defmodule Pumphouse.Cluster do
       {%Run{state: state} = run, %{runner: :ended}} when state in [:starting, :running] ->
         lost(run, "The runner was evicted or stopped.")
 
+      {%Run{state: :running} = run, %{runner: :missing}} ->
+        lost(run, "The runner was evicted or stopped.")
+
       {%Run{state: :starting, token_issued_at: nil}, %{sandbox: :ready}} ->
         case Runs.issue_first_token(id) do
           {:ok, token} -> [token]
