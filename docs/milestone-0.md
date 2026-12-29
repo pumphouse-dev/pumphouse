@@ -5,7 +5,7 @@ Run on 2026-12-29 in the installation's Google Cloud project, in `us-central1`. 
 | Check | Result | What changed |
 | ----- | ------ | ------------ |
 | A. Outbound proxy | Passed with Squid | Three settings that Squid needs to be safe |
-| B. Sandbox isolation | Passed | A first command takes about 2 minutes 16 seconds when a new node is needed, and 9 to 13 seconds otherwise. The owner decides whether that is acceptable. |
+| B. Sandbox isolation | Passed | A first command takes about 2 minutes 16 seconds when a new node is needed, and 9 to 13 seconds otherwise. The owner accepted this on 2026-12-29. |
 | C. gVisor everywhere | Passed, within the cost estimates | A disk quota limits the cluster to five nodes until the owner raises it |
 | D. Gemini API | Fallback needed: the paid tier | Tool calls work with `store: false`, but the free tier allows too few requests. The default model is still untested. |
 | E. Image publishing rules | Passed with a different rule for the controller | The controller is limited by a resource tag, not by repository names |
@@ -70,6 +70,7 @@ At rest, the Python app used 79 MiB, the Node app 140 MiB after an install, the 
 - **Terms.** They allow this use on the free tier, except that apps offered to people in the European Economic Area, Switzerland, or the United Kingdom must use the paid tier. The API is for professional use and for people aged 18 or over, and the free tier must not receive confidential or personal information. The terms were dated 2026-03-23.
 - **Tool calls.** They work with `store: false` when each request repeats the full history, with the model's steps sent back unchanged. A runner in the cluster completed a loop with `gemini-3.6-flash`, and its commands ran in a sandbox. `gemini-3.5-flash-lite` also worked, with canned answers.
 - **Limits.** The free tier allows 20 requests per day for `gemini-3.8-flash`. The API stated this limit when it refused a request. One agent run is likely to need more, so the free tier is not usable.
+- **Prepaid credit.** The paid tier requires prepaid credit on this billing account. Without any, the API answers 402 with the code `payment_required`. The runner has to end the run on this answer and not wait and retry, because only the owner can fix it.
 - **Not tested.** `gemini-3.8-flash` never completed a request. It returned 503 or timed out until the daily limit was reached. Step 1.13 should begin by running `spikes/check_d.exs` with a paid key.
 
 ## E. Image publishing rules
