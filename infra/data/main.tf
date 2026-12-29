@@ -88,9 +88,10 @@ resource "google_storage_bucket" "build" {
   }
 }
 
+# Cloud Build refuses a log bucket unless its account can also read the bucket's own settings.
 resource "google_storage_bucket_iam_member" "build" {
   bucket = google_storage_bucket.build.name
-  role   = "roles/storage.objectAdmin"
+  role   = "roles/storage.admin"
   member = google_service_account.build.member
 }
 

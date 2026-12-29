@@ -26,7 +26,9 @@ defmodule Controller.Templates.Routes do
         )
       end
 
-    app = route("app." <> domain, "app.app.svc.cluster.local:4000", %{})
+    # Every new preview replaces this table, which would otherwise close everyone's open pages.
+    app =
+      route("app." <> domain, "app.app.svc.cluster.local:4000", %{stream_close_delay: "8h"})
 
     %{
       admin: %{disabled: true},

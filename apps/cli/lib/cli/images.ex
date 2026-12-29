@@ -49,14 +49,31 @@ defmodule Cli.Images do
     arguments = ["artifacts", "docker", "images", "describe", tagged]
     format = "--format=value(image_summary.digest)"
 
-    case Google.gcloud(world, arguments ++ [format], errors: false) do
-      {:ok, "sha256:" <> _ = digest} -> {:ok, String.replace(tagged, ~r/:[^:]+\z/, "@" <> digest)}
-      {:ok, _} -> {:error, "Artifact Registry gave no digest."}
-      {:error, reason} -> {:error, reason}
+    with {:ok, output} <- Google.gcloud(world, arguments ++ [format]) do
+      case Regex.run(~r/sha256:[0-9a-f]{64}/, output) do
+        [digest] -> {:ok, String.replace(tagged, ~r/:[^:]+\z/, "@" <> digest)}
+        nil -> {:error, "Artifact Registry gave no digest."}
+      end
     end
   end
 
-  defp submit(world, name, tagged, account, bucket) do
+  # On a new installation, the permission to build can take a few minutes to apply.
+  defp submit(world, name, tagged, account, bucket, tries \\ 10) do
+    case submit_once(world, name, tagged, account, bucket) do
+      {:error, reason} when tries > 1 ->
+        if reason =~ "does not have" or reason =~ "PERMISSION_DENIED" do
+          world.sleep.(20_000)
+          submit(world, name, tagged, account, bucket, tries - 1)
+        else
+          {:error, reason}
+        end
+
+      result ->
+        result
+    end
+  end
+
+  defp submit_once(world, name, tagged, account, bucket) do
     Google.gcloud(
       world,
       [
