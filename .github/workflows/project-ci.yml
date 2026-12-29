@@ -175,6 +175,7 @@ jobs:
             echo "$token" | skopeo login --username oauth2accesstoken --password-stdin "$REGISTRY" &&
             skopeo copy --digestfile digest docker-archive:image.tar "docker://$REGISTRY/$GOOGLE_PROJECT/$target"; do
             if [ $SECONDS -ge $deadline ]; then echo "Google Cloud did not accept the image."; exit 1; fi
+            echo "Google Cloud did not accept the image yet. Trying again in 15 seconds."
             sleep 15
           done
           echo "digest=$(cat digest)" >> "$GITHUB_OUTPUT"
