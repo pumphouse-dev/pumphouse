@@ -1,0 +1,16 @@
+{
+  "name": "pumphouse-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/worker.ts --bundle --format=esm --target=es2024 --loader:.html=text --outfile=dist/worker.js --log-level=warning",
+    "check": "tsc --noEmit && npm run build && node --test test/worker.test.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261225.1",
+    "@types/node": "^26",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1",
+    "typescript": "7.1.2"
+  }
+}

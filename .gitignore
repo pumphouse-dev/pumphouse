@@ -19,3 +19,6 @@ node_modules/
 .wrangler/
 erl_crash.dump
 .DS_Store
+
+# The built Worker is generated.
+worker/dist/
