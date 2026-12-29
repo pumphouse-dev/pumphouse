@@ -12,6 +12,8 @@ defmodule Pumphouse.Runs do
   # A runner keeps trying for five minutes when it cannot reach the app.
   @silence_minutes 6
   @token_wait_minutes 15
+  @push_tries 12
+  @push_wait 250
 
   def active(%Change{id: id}) do
     Repo.one(from r in Run, where: r.change_id == ^id and r.state in ^Run.active_states())
@@ -120,11 +122,7 @@ defmodule Pumphouse.Runs do
     Repo.delete_all(from t in RunToken, where: t.run_id == ^run.id)
     change = Repo.get!(Change, run.change_id)
 
-    # A stage file that exists can be read and decided on, however the run ended.
-    if run.stage != :code and Changes.next_stage(change) == run.stage and
-         Change.stage_text(change, run.stage) do
-      {:ok, _gates} = Changes.gate_event(change, {:ready, run.stage})
-    end
+    Changes.offer(change)
 
     if run.stage == :code and state == :finished and change.head_commit,
       do: Oban.insert!(OpenPull.new(%{change_id: change.id}))
@@ -349,13 +347,13 @@ defmodule Pumphouse.Runs do
     store_events(run, update.events)
     store_costs(run, update.costs)
 
-    with :ok <- if(update.pushed, do: pushed(run), else: :ok) do
+    with :ok <- if(update.pushed, do: pushed(run, update.pushed, @push_tries), else: :ok) do
       cond do
         update.state != :running ->
           finish(run, update.state, update.error)
 
         # A push can reopen an earlier gate, and then this run has nothing more that it may do.
-        update.pushed && Changes.next_stage(run.change) != run.stage ->
+        Changes.next_stage(run.change) != run.stage ->
           finish(run, :finished, nil)
 
         true ->
@@ -364,16 +362,24 @@ defmodule Pumphouse.Runs do
     end
   end
 
-  defp pushed(run) do
+  # GitHub can answer with the old commit for a moment after a push.
+  defp pushed(run, commit, tries) do
     project = Repo.get!(Project, run.project_id)
 
-    with {:ok, head} when is_binary(head) <-
-           Pumphouse.GitHub.branch_head(Projects.repo(project), Change.branch(run.change)),
-         {:ok, _change} <- Changes.branch_moved(run.change, head) do
-      :ok
-    else
-      {:ok, nil} -> {:error, "the branch does not exist"}
-      {:error, reason} -> {:error, reason}
+    case Pumphouse.GitHub.branch_head(Projects.repo(project), Change.branch(run.change)) do
+      {:ok, head} when head != commit and tries > 1 ->
+        Process.sleep(@push_wait)
+        pushed(run, commit, tries - 1)
+
+      # Someone else may have pushed since.
+      {:ok, head} when is_binary(head) ->
+        with {:ok, _change} <- Changes.branch_moved(run.change, head), do: :ok
+
+      {:ok, nil} ->
+        {:error, "the branch does not exist"}
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 

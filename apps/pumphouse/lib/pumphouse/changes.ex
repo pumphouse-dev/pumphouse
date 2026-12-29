@@ -269,6 +269,20 @@ defmodule Pumphouse.Changes do
     end
   end
 
+  @doc """
+  Asks people to decide on the current stage if its file exists. This happens when a run ends, or
+  when a file arrives after its run ended.
+  """
+  def offer(%Change{} = change) do
+    stage = next_stage(change)
+
+    if stage != :code and Change.stage_text(change, stage) do
+      {:ok, _gates} = gate_event(change, {:ready, stage})
+    end
+
+    :ok
+  end
+
   @doc "The stage that the next run works on. Code comes after the Build gate."
   def next_stage(%Change{} = change) do
     case Gates.current(gates(change)) do
@@ -335,6 +349,7 @@ defmodule Pumphouse.Changes do
           {1, _} ->
             store_files(change, planned, changed)
             {:ok, _gates} = gate_event(change, {:pushed, kinds})
+            unless Runs.active(change), do: offer(Repo.get!(Change, change.id))
 
             History.add(change.project_id, "The branch moved",
               change_id: change.id,

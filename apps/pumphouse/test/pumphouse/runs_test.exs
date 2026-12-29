@@ -110,6 +110,29 @@ defmodule Pumphouse.RunsTest do
     assert history =~ "Halfway there"
   end
 
+  test "a push is found even when GitHub answers with the old commit for a moment" do
+    change = change(project())
+    {run, _token} = start_run(change)
+    repo = Projects.get("shop").github_repo_id
+    commit = Fake.push(repo, "changes/0001", %{"changes/0001/intent.md" => "# Intent"})
+    {:ok, _} = Runs.describe(run, false)
+    Fake.answer_late(nil, 2)
+    :ok = Runs.update(run, update(pushed: commit))
+    :ok = Runs.update(run, update(state: :finished))
+    assert Changes.gates(change).intent == :waiting
+  end
+
+  test "a stage file that arrives after its run ended can still be decided on" do
+    change = change(project())
+    {run, _token} = start_run(change)
+    Runs.finish(run, :interrupted, nil)
+    assert Changes.gates(change).intent == :closed
+    repo = Projects.get("shop").github_repo_id
+    commit = Fake.push(repo, "changes/0001", %{"changes/0001/intent.md" => "# Intent"})
+    {:ok, _} = Changes.branch_moved(change, commit)
+    assert Changes.gates(change).intent == :waiting
+  end
+
   test "costs count once, and the spending limit stops the next call and the next run" do
     project = project()
     change = change(project)

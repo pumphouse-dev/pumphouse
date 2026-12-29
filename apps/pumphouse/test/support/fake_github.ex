@@ -4,12 +4,15 @@ defmodule Pumphouse.GitHub.Fake do
   use Agent
 
   def start_link(_), do: Agent.start_link(&new/0, name: __MODULE__)
-  defp new, do: %{repos: %{}, commits: %{}, next: 500, failures: %{}, calls: []}
+  defp new, do: %{repos: %{}, commits: %{}, next: 500, failures: %{}, stale: {0, nil}, calls: []}
   def reset, do: Agent.update(__MODULE__, fn _ -> new() end)
 
   @doc "Makes the next calls to a function fail."
   def fail(function, times \\ 1),
     do: Agent.update(__MODULE__, &put_in(&1.failures[function], times))
+
+  @doc "Makes the next reads of a branch answer with an old commit, as GitHub can right after a push."
+  def answer_late(commit, times), do: Agent.update(__MODULE__, &%{&1 | stale: {times, commit}})
 
   def calls, do: Agent.get(__MODULE__, &Enum.reverse(&1.calls))
   def repo(id), do: Agent.get(__MODULE__, & &1.repos[id])
@@ -121,7 +124,14 @@ defmodule Pumphouse.GitHub.Fake do
 
   @impl true
   def branch_head(%{id: id}, branch),
-    do: call(:branch_head, [id, branch], &{{:ok, get_in(&1.repos, [id, :branches, branch])}, &1})
+    do:
+      call(:branch_head, [id, branch], fn
+        %{stale: {left, old}} = state when left > 0 ->
+          {{:ok, old}, %{state | stale: {left - 1, old}}}
+
+        state ->
+          {{:ok, get_in(state.repos, [id, :branches, branch])}, state}
+      end)
 
   @impl true
   def changed_files(_repo, from, to) do
