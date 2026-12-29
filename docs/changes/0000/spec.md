@@ -646,20 +646,21 @@ The domain registration, the Google Cloud projects, the GitHub organization with
 | ------------------------------ | ----------------------------------------------------------------------- |
 | Cluster management fee         | $73, covered by Google's $74.40 monthly credit                          |
 | Routing pods                   | $3–10                                                                   |
-| App pod on Spot, with its disk | $3–5 (rough guess, to be checked in milestone 1)                        |
-| Cluster controller pod on Spot | $1 (rough guess, to be checked in milestone 1)                          |
+| App pod on Spot, with its disk | $3 (pod sizes at list prices)                                           |
+| Cluster controller pod on Spot | $1 (pod sizes at list prices)                                           |
 | Production pod, per project    | $3                                                                      |
 | Staging pod, per project       | $0.10 per day while awake                                               |
 | Open preview                   | $0.10 per day while awake                                               |
 | Running sandbox                | $0.02 per hour                                                          |
-| Running runner                 | $0.01 per hour (rough guess, to be checked in milestone 1)              |
-| Outbound proxy on Spot         | $1 (rough guess, to be checked in milestone 1)                          |
-| Signing key in Cloud KMS       | Less than $1 (rough guess, to be checked in milestone 1)                |
+| Running runner                 | $0.01 per hour (pod sizes at list prices)                               |
+| Outbound proxy on Spot         | $1 (pod sizes at list prices)                                           |
+| Signing key in Cloud KMS       | Less than $1                                                            |
 | Gemini, per typical change     | $1–2 at prices from 2027-01-01 (rough guess)                            |
-| Stored images                  | $0.10 per GB (rough guess, to be checked in milestone 1)                |
+| Stored images                  | $0.10 per GB after the first 0.5 GB                                     |
+| Node addresses                 | $4–9                                                                    |
 | Domain                         | Varies, billed yearly                                                   |
 
-With one project whose staging site is asleep, the idle total is about $11–21, plus stored images and the domain.
+With one project whose staging site is asleep, the idle total is about $17, plus the domain. [Costs](../../costs.md) shows how this was worked out.
 
 The credit covers one Autopilot cluster per billing account. The installation needs a billing account whose credit is not already used by another cluster. Otherwise, it costs about $73 more per month.
 
