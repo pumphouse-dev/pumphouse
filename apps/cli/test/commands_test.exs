@@ -32,6 +32,13 @@ defmodule Cli.CommandsTest do
              Cluster.wait_for_secret_mounts(world, 2)
   end
 
+  test "a call is tried again when Google limits it, but not forever" do
+    {_, world} = Fake.world(rate_limited: 2)
+    assert Cli.Google.billing_account(world) == {:ok, "A"}
+    {_, world} = Fake.world(rate_limited: 100)
+    assert {:error, _} = Cli.Google.billing_account(world)
+  end
+
   test "the Worker's routes are made to fail closed" do
     {fake, world} = Fake.world()
     assert Cloudflare.fail_closed(world) == :ok

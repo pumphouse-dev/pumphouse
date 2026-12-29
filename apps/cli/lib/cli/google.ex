@@ -200,7 +200,20 @@ defmodule Cli.Google do
 
   def gcloud(%World{settings: settings} = world, arguments, options \\ []) do
     command = ["gcloud" | arguments] ++ ["--project=#{settings.google_project}", "--quiet"]
-    world.run.(command, options)
+    patiently(world, command, options, 6)
+  end
+
+  # Google limits some calls to a few each minute.
+  defp patiently(world, command, options, tries) do
+    result = world.run.(command, options)
+
+    if tries > 1 and match?({:error, _}, result) and
+         elem(result, 1) =~ ~r/'status': 429|RESOURCE_EXHAUSTED|RATE_LIMIT_EXCEEDED/ do
+      world.sleep.(15_000)
+      patiently(world, command, options, tries - 1)
+    else
+      result
+    end
   end
 
   # Error bodies are left out, because a request could be quoted in one.

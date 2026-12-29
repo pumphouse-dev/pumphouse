@@ -33,6 +33,8 @@ defmodule Cli.Fake do
           run_pods: 0,
           # How many times the cluster is asked before it can mount secrets.
           mounts_after: 0,
+          # How many times Google says that it was asked too often.
+          rate_limited: 0,
           answers: [],
           log: []
         },
@@ -160,6 +162,13 @@ defmodule Cli.Fake do
   end
 
   defp command(["gcloud", "auth" | _], state, _), do: {{:ok, "token"}, state}
+
+  defp command(["gcloud", "billing" | _], state, _) do
+    if state.rate_limited > 0,
+      do:
+        {{:error, "response: <{'status': 429}>"}, %{state | rate_limited: state.rate_limited - 1}},
+      else: {{:ok, "billingAccounts/A"}, state}
+  end
 
   defp command(["gcloud", "container", "clusters", "list" | _], state, _),
     do: {{:ok, if(state.cluster, do: "pumphouse", else: "")}, state}
