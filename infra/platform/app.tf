@@ -64,6 +64,13 @@ resource "kubernetes_persistent_volume_claim_v1" "database" {
 
 # There is one pod, because SQLite allows one writer. A new version starts only after the old one stops.
 resource "kubernetes_deployment_v1" "app" {
+  # Autopilot adds these to every pod, and Terraform would take them away again.
+  lifecycle {
+    ignore_changes = [
+      spec[0].template[0].metadata[0].annotations["autopilot.gke.io/selector-toleration"],
+      spec[0].template[0].spec[0].toleration,
+    ]
+  }
   metadata {
     name      = "app"
     namespace = kubernetes_namespace_v1.all["app"].metadata[0].name

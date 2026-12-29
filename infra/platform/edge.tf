@@ -17,6 +17,13 @@ resource "kubernetes_manifest" "tunnel_token" {
 }
 
 resource "kubernetes_deployment_v1" "cloudflared" {
+  # Autopilot adds these to every pod, and Terraform would take them away again.
+  lifecycle {
+    ignore_changes = [
+      spec[0].template[0].metadata[0].annotations["autopilot.gke.io/selector-toleration"],
+      spec[0].template[0].spec[0].toleration,
+    ]
+  }
   metadata {
     name      = "cloudflared"
     namespace = kubernetes_namespace_v1.all["edge"].metadata[0].name
@@ -89,6 +96,13 @@ resource "kubernetes_config_map_v1" "routes" {
 }
 
 resource "kubernetes_deployment_v1" "caddy" {
+  # Autopilot adds these to every pod, and Terraform would take them away again.
+  lifecycle {
+    ignore_changes = [
+      spec[0].template[0].metadata[0].annotations["autopilot.gke.io/selector-toleration"],
+      spec[0].template[0].spec[0].toleration,
+    ]
+  }
   metadata {
     name      = "caddy"
     namespace = kubernetes_namespace_v1.all["edge"].metadata[0].name

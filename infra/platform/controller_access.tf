@@ -95,7 +95,7 @@ resource "kubernetes_manifest" "controller_limits" {
         },
         {
           message    = "The controller can run pods only under gVisor."
-          expression = "request.operation == 'DELETE' || !(request.resource.resource in ['pods', 'deployments']) || (request.resource.resource == 'pods' ? object.spec.runtimeClassName : object.spec.template.spec.runtimeClassName) == 'gvisor'"
+          expression = "request.operation == 'DELETE' || !(request.resource.resource in ['pods', 'deployments']) || (request.resource.resource == 'pods' ? object.spec.?runtimeClassName : object.spec.template.spec.?runtimeClassName).orValue('') == 'gvisor'"
         },
       ]
     }

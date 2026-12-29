@@ -1,4 +1,11 @@
 resource "kubernetes_deployment_v1" "controller" {
+  # Autopilot adds these to every pod, and Terraform would take them away again.
+  lifecycle {
+    ignore_changes = [
+      spec[0].template[0].metadata[0].annotations["autopilot.gke.io/selector-toleration"],
+      spec[0].template[0].spec[0].toleration,
+    ]
+  }
   metadata {
     name      = "controller"
     namespace = kubernetes_namespace_v1.all["controller"].metadata[0].name

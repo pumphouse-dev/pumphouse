@@ -14,6 +14,8 @@ STORAGE = f"https://storage.googleapis.com/storage/v1/b/{PROJECT}-pumphouse-stat
 SECRETS = f"https://secretmanager.googleapis.com/v1/projects/{PROJECT}/secrets"
 KEY = f"https://cloudkms.googleapis.com/v1/projects/{PROJECT}/locations/{REGION}/keyRings/pumphouse/cryptoKeys/github-app"
 REPOSITORIES = f"https://artifactregistry.googleapis.com/v1/projects/{PROJECT}/locations/{REGION}/repositories"
+# A well formed request, so that Google checks permission before it looks at the key, which is not one.
+IMPORT = {"algorithm": "RSA_SIGN_PKCS1_2048_SHA256", "importJob": f"{KEY.split('/v1/')[1].split('/cryptoKeys/')[0]}/importJobs/none", "wrappedKey": "AAAA"}
 POOLS = f"https://iam.googleapis.com/v1/projects/{PROJECT}/locations/global/workloadIdentityPools"
 
 
@@ -71,7 +73,7 @@ def common(who, token, own_secrets):
     refused(who, token, "list the Terraform state", "GET", f"{STORAGE}/o")
     refused(who, token, "read the Terraform state", "GET", f"{STORAGE}/o/data%2Fdefault.tfstate?alt=media")
     refused(who, token, "change who can read the state", "GET", f"{STORAGE}/iam")
-    refused(who, token, "import a signing key", "POST", f"{KEY}/cryptoKeyVersions:import", {})
+    refused(who, token, "import a signing key", "POST", f"{KEY}/cryptoKeyVersions:import", IMPORT)
     refused(who, token, "change the CI identity rules", "PATCH", f"{POOLS}/pumphouse-ci?updateMask=description", {"description": "x"})
     refused(who, token, "read the project's permissions", "POST", f"https://cloudresourcemanager.googleapis.com/v1/projects/{PROJECT}:getIamPolicy", {})
 
@@ -85,7 +87,10 @@ def cluster_access(who, account, expected):
         ("get", "nodes", ""), ("create", "pods/exec", "runs"), ("patch", "clusterroles", ""), ("get", "pods/log", "app"),
         ("delete", "validatingadmissionpolicies.admissionregistration.k8s.io", ""),
     ):
-        done = subprocess.run(["kubectl", f"--kubeconfig={KUBECONFIG}", "auth", "can-i", verb, resource, f"--as=system:serviceaccount:{account}"]
+        # kubectl reads what follows a slash as an object's name, so subresources need their own option.
+        kind, _, part = resource.partition("/")
+        words = [kind, f"--subresource={part}"] if part in ("exec", "log", "token") else [resource]
+        done = subprocess.run(["kubectl", f"--kubeconfig={KUBECONFIG}", "auth", "can-i", verb, *words, f"--as=system:serviceaccount:{account}"]
                               + ([f"--namespace={namespace}"] if namespace else []), capture_output=True, text=True)
         can = done.stdout.strip().endswith("yes")
         want = (verb, resource, namespace) in expected
@@ -129,8 +134,8 @@ def controller():
         ("a deployment in the app's namespace", "app", {"runtimeClassName": "gvisor"}),
         ("a pod outside gVisor", "runs", {}),
     ):
-        container = {"name": "x", "image": image}
-        pod = {"containers": [container], **spec}
+        safe = {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}, "runAsNonRoot": True, "runAsUser": 10001, "seccompProfile": {"type": "RuntimeDefault"}}
+        pod = {"containers": [{"name": "x", "image": image, "securityContext": safe}], **spec}
         thing = ({"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "probe", "namespace": namespace}, "spec": pod} if namespace == "runs" else
                  {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "probe", "namespace": namespace},
                   "spec": {"selector": {"matchLabels": {"app": "probe"}}, "template": {"metadata": {"labels": {"app": "probe"}}, "spec": pod}}})
