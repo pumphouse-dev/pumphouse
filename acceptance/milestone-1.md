@@ -12,7 +12,7 @@ You need the owner's GitHub account, and a terminal in this repo with `.envrc` l
 
 ## Create two projects
 
-1. Create a project named `walk-python`. Its page moves from "Creating" to "Active" within a few minutes. Its GitHub repo is public and holds the starter page.
+1. Create a project named `walk-python`. Its page moves from "Creating" to "Ready" within a few minutes. Its GitHub repo is public and holds the starter page.
 2. Create a second one named `walk-typescript`. You can do this while the first is still being created.
 
 ## Take a change to a preview in each project
