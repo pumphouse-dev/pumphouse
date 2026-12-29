@@ -31,6 +31,8 @@ defmodule Cli.Fake do
             "p-shop-preview" => 1
           },
           run_pods: 0,
+          # How many times the cluster is asked before it can mount secrets.
+          mounts_after: 0,
           answers: [],
           log: []
         },
@@ -174,6 +176,12 @@ defmodule Cli.Fake do
   defp command(["kubectl", "get", "namespaces" | _], state, _) do
     names = for "p-" <> _ = name <- Map.keys(state.replicas), do: "namespace/" <> name
     {{:ok, Enum.join(names, "\n")}, state}
+  end
+
+  defp command(["kubectl", "get", "customresourcedefinition/" <> _ | _], state, _) do
+    if state.mounts_after > 0,
+      do: {{:error, "not found"}, %{state | mounts_after: state.mounts_after - 1}},
+      else: {{:ok, ""}, state}
   end
 
   defp command(["kubectl", "delete", "pods", "--all", "--namespace=runs"], state, _),

@@ -1,6 +1,6 @@
 defmodule Cli.CommandsTest do
   use ExUnit.Case, async: true
-  alias Cli.{Cloudflare, Destroy, Fake, KeyWrap, Settings, Up}
+  alias Cli.{Cloudflare, Cluster, Destroy, Fake, KeyWrap, Settings, Up}
 
   @root Path.expand("../../..", __DIR__)
 
@@ -20,6 +20,16 @@ defmodule Cli.CommandsTest do
     assert Cloudflare.state(world) == {:ok, :new}
     {_, world} = Fake.world(setting: "onlin")
     assert {:error, _} = Cloudflare.state(world)
+  end
+
+  test "make up waits until a new cluster can mount secrets, but not forever" do
+    {fake, world} = Fake.world(mounts_after: 3)
+    assert Cluster.wait_for_secret_mounts(world, 10) == :ok
+    assert Enum.count(Fake.log(fake), &match?({:sleep, _}, &1)) == 3
+    {_, world} = Fake.world(mounts_after: 3)
+
+    assert {:error, "The cluster cannot mount secrets yet" <> _} =
+             Cluster.wait_for_secret_mounts(world, 2)
   end
 
   test "the Worker's routes are made to fail closed" do

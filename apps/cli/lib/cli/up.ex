@@ -50,22 +50,17 @@ defmodule Cli.Up do
 
   # Terraform cannot plan objects of a kind that the cluster adds until there is a cluster.
   defp platform(world, variables) do
-    first =
-      case Cluster.connect(world) do
-        :none ->
-          Terraform.apply(world, "platform", variables, only: ["google_container_cluster.main"])
+    with :ok <- cluster(world, variables),
+         :ok <- Cluster.wait_for_secret_mounts(world, 120),
+         {:ok, _} <- Terraform.apply(world, "platform", variables),
+         do: Cluster.connect(world)
+  end
 
-        other ->
-          other
-      end
-
-    case first do
-      {:error, reason} ->
-        {:error, reason}
-
-      _ ->
-        with {:ok, _} <- Terraform.apply(world, "platform", variables), do: Cluster.connect(world)
-    end
+  defp cluster(world, variables) do
+    with :none <- Cluster.connect(world),
+         {:ok, _} <-
+           Terraform.apply(world, "platform", variables, only: ["google_container_cluster.main"]),
+         do: Cluster.connect(world)
   end
 
   defp build_worker(world) do

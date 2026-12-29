@@ -24,6 +24,23 @@ defmodule Cli.Cluster do
     end
   end
 
+  @doc "GKE adds the kind of object that mounts secrets some minutes after it creates a cluster."
+  def wait_for_secret_mounts(%World{} = world, tries) do
+    kind = "customresourcedefinition/secretproviderclasses.secrets-store-gke.x-k8s.io"
+
+    case kubectl(world, ["get", kind, "--output=name"]) do
+      {:ok, _} ->
+        :ok
+
+      {:error, _} when tries > 1 ->
+        world.sleep.(5_000)
+        wait_for_secret_mounts(world, tries - 1)
+
+      {:error, _} ->
+        {:error, "The cluster cannot mount secrets yet. Run `make up` again in a few minutes."}
+    end
+  end
+
   def scale(%World{} = world, namespace, replicas) when is_integer(replicas) do
     arguments = [
       "scale",
