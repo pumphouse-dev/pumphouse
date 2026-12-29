@@ -30,7 +30,11 @@ defmodule Cli.CommandsTest do
 
   test "a project is deleted once its name is typed, however often a step fails" do
     {fake, world} =
-      Fake.world(projects: %{"shop" => :active, "blog" => :active}, failures: 3, answers: ["shop"])
+      Fake.world(
+        projects: %{"shop" => :active, "blog" => :active},
+        failures: 3,
+        answers: ["shop"]
+      )
 
     assert Destroy.run(world, "shop") == :ok
     assert Fake.get(fake).projects == %{"blog" => :active}

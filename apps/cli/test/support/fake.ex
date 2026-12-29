@@ -23,7 +23,13 @@ defmodule Cli.Fake do
           runs_stop_after: 0,
           projects: %{},
           failures: 0,
-          replicas: %{"app" => 1, "edge" => 1, "egress" => 1, "controller" => 1, "p-shop-preview" => 1},
+          replicas: %{
+            "app" => 1,
+            "edge" => 1,
+            "egress" => 1,
+            "controller" => 1,
+            "p-shop-preview" => 1
+          },
           run_pods: 0,
           answers: [],
           log: []
@@ -156,7 +162,11 @@ defmodule Cli.Fake do
   defp command(["gcloud", "container", "clusters", "list" | _], state, _),
     do: {{:ok, if(state.cluster, do: "pumphouse", else: "")}, state}
 
-  defp command(["kubectl", "scale", "deployment", "--all", "--namespace=" <> namespace, n], state, _) do
+  defp command(
+         ["kubectl", "scale", "deployment", "--all", "--namespace=" <> namespace, n],
+         state,
+         _
+       ) do
     "--replicas=" <> count = n
     {{:ok, ""}, put_in(state.replicas[namespace], String.to_integer(count))}
   end
