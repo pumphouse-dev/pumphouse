@@ -1,4 +1,4 @@
-# This is a temporary workflow for the milestone 0 platform checks.
+# This temporary workflow is for the milestone 0 platform checks.
 name: spike-ci
 on:
   workflow_call:
