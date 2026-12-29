@@ -1,0 +1,15 @@
+{
+  "cluster": [
+    { "apiGroups": [""], "resources": ["namespaces"], "verbs": ["create", "delete", "get", "list", "patch"] },
+    { "apiGroups": [""], "resources": ["pods"], "verbs": ["list"] },
+    { "apiGroups": [""], "resources": ["resourcequotas", "services"], "verbs": ["create", "delete", "get", "list", "patch"] },
+    { "apiGroups": ["apps"], "resources": ["deployments"], "verbs": ["create", "delete", "get", "list", "patch"] },
+    { "apiGroups": ["networking.k8s.io"], "resources": ["networkpolicies"], "verbs": ["create", "delete", "get", "list", "patch"] }
+  ],
+  "runs": [
+    { "apiGroups": [""], "resources": ["pods"], "verbs": ["create", "delete", "get", "list", "patch"] }
+  ],
+  "edge": [
+    { "apiGroups": [""], "resources": ["configmaps"], "resourceNames": ["routes"], "verbs": ["get", "patch"] }
+  ]
+}
