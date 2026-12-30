@@ -423,6 +423,22 @@ defmodule Controller.ReconcilerTest do
     assert [_, %{state: :healthy}] = FakeWorld.report(world).sites
   end
 
+  test "changing how many pods a site has replaces none of them", %{world: world, state: state} do
+    template = fn -> website(world, :production)["spec"]["template"] end
+    want(world, projects: [project(production: site())])
+    state = rounds(state, 2)
+    before = template.()
+    assert %{"template" => hash} = before["metadata"]["annotations"]
+    want(world, projects: [project(production: site(), replicas: 4)])
+    state = rounds(state, 2)
+    assert website(world, :production)["spec"]["replicas"] == 4
+    assert template.() == before
+
+    want(world, projects: [project(production: site(health_path: "/other"), replicas: 4)])
+    rounds(state, 2)
+    assert template.()["metadata"]["annotations"]["template"] != hash
+  end
+
   test "a new deployment of the same image starts new pods, and going back restores the old ones",
        %{world: world, state: state} do
     template = fn -> website(world, :production)["spec"]["template"] end

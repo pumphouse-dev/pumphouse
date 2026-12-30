@@ -125,13 +125,15 @@ defmodule Controller.Reconciler do
     do: :crypto.hash(:sha256, :erlang.term_to_binary(object, [:deterministic])) |> Base.encode16()
 
   defp stamp(object) do
-    annotations = %{template: template(object)}
-    object = put_in(object, [:metadata, :annotations], annotations)
+    stamped = put_in(object, [:metadata, :annotations], %{template: template(object)})
 
+    # A pod is replaced when this changes, so it leaves out how many pods there are.
     if object.kind == "Deployment",
-      do: put_in(object, [:spec, :template, :metadata, :annotations], annotations),
-      else: object
+      do: put_in(stamped, [:spec, :template, :metadata, :annotations], pod_stamp(object)),
+      else: stamped
   end
+
+  defp pod_stamp(deployment), do: %{template: template(deployment.spec.template)}
 
   defp now, do: System.monotonic_time(:second)
   defp recent?(nil), do: false
@@ -262,7 +264,8 @@ defmodule Controller.Reconciler do
         pods = Enum.filter(current["Pod"], &(&1["metadata"]["namespace"] == namespace))
         found = find(current, "Deployment", namespace, deployment.metadata.name)
         pods = Enum.filter(pods, mine?)
-        {Status.site(found, pods, template(deployment), deployment.spec.replicas), state}
+        wanted = %{deployment: template(deployment), pod: pod_stamp(deployment).template}
+        {Status.site(found, pods, wanted, deployment.spec.replicas), state}
 
       {:error, reason, state} ->
         {{:pending, reason}, state}

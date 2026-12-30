@@ -8,6 +8,7 @@
 //   node acceptance/app.mjs click <project> <change> <button>
 //   node acceptance/app.mjs press <path> <button>
 //   node acceptance/app.mjs until <path> <text> [other text]     waits until the page says one of them
+//   node acceptance/app.mjs copies <project> <number>
 //   node acceptance/app.mjs delete <project>
 //   node acceptance/app.mjs show <path> [screenshot]
 import { readFileSync } from "node:fs";
@@ -80,6 +81,12 @@ const commands = {
   async until(path, ...texts) {
     await open(path);
     await page.waitForFunction((texts) => texts.some((text) => document.querySelector("main")?.innerText.includes(text)), texts, { timeout: 1500000, polling: 2000 });
+  },
+  async copies(project, number) {
+    await open(`/projects/${project}/settings`);
+    await page.fill("#replicas", number);
+    await page.locator("form", { has: page.locator("#replicas") }).locator("button[type=submit]").click();
+    await page.waitForTimeout(2000);
   },
   async delete(project) {
     await open(`/projects/${project}/settings`);

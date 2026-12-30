@@ -25,13 +25,13 @@ defmodule Controller.Status do
   end
 
   @doc "A site is healthy only when every pod that answers runs the exact image that was asked for."
-  def site(_deployment, _pods, _template, 0), do: {:asleep, nil}
-  def site(nil, _pods, _template, _replicas), do: {:pending, nil}
+  def site(_deployment, _pods, _wanted, 0), do: {:asleep, nil}
+  def site(nil, _pods, _wanted, _replicas), do: {:pending, nil}
 
-  def site(%{"metadata" => metadata, "status" => status}, pods, template, replicas)
+  def site(%{"metadata" => metadata, "status" => status}, pods, wanted, replicas)
       when is_integer(replicas) do
     current =
-      metadata["annotations"]["template"] == template and
+      metadata["annotations"]["template"] == wanted.deployment and
         status["observedGeneration"] == metadata["generation"]
 
     cond do
@@ -44,7 +44,7 @@ defmodule Controller.Status do
       ) ->
         {:healthy, nil}
 
-      error = Enum.find_value(pods, &pod_error(&1, template)) ->
+      error = Enum.find_value(pods, &pod_error(&1, wanted.pod)) ->
         {:failed, error}
 
       condition(status, "Progressing") == "False" ->
