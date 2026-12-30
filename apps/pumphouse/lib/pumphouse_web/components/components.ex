@@ -24,6 +24,7 @@ defmodule PumphouseWeb.Components do
         <span :for={{label, path} <- @crumbs} class="crumb"><.link navigate={path}>{label}</.link></span>
       </nav>
       <div class="who">
+        <a :if={@actor.role in [:owner, :developer]} href="/approvals">Inbox</a>
         <a :if={@actor.role == :owner} href="/invitations">Invitations</a>
         <span :if={@actor.person}>{@actor.person.username}</span>
         <span class="muted">{role_name(@actor.role)}</span>
@@ -198,11 +199,7 @@ defmodule PumphouseWeb.Components do
     """
   end
 
-  def waiting_gate(%Change{gates: gates}),
-    do:
-      Enum.find(Gates.names(), fn name ->
-        Enum.any?(gates, &(&1.name == name and &1.state == :waiting))
-      end)
+  defdelegate waiting_gate(change), to: Change
 
   @doc "Reminds people who can read what they write."
   def public_notice(assigns) do

@@ -16,6 +16,7 @@ defmodule PumphouseWeb.ChangeLive do
       project: change.project,
       runs: Runs.list(change),
       ci: CI.result(change),
+      comments: Changes.comments(change),
       page_title: "#{Change.label(change)} #{change.title}"
     )
   end
@@ -111,6 +112,9 @@ defmodule PumphouseWeb.ChangeLive do
       <nav class="tabs" aria-label="Change">
         <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/runs"}>All runs</.link>
         <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/approvals"}>Approvals</.link>
+        <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/comments"}>
+          Comments ({length(@comments)})
+        </.link>
       </nav>
     </.page>
     """
@@ -290,6 +294,64 @@ defmodule PumphouseWeb.ApprovalsLive do
           <code class="muted">{String.slice(approval.commit, 0, 7)}</code>
         </li>
       </ul>
+    </.page>
+    """
+  end
+end
+
+defmodule PumphouseWeb.CommentsLive do
+  use PumphouseWeb, :live_view
+  alias Pumphouse.{Changes, Events}
+  alias PumphouseWeb.Load
+
+  def mount(params, _session, socket) do
+    Load.change(socket, params, fn socket, change ->
+      if connected?(socket), do: Events.subscribe(Events.change(change.id))
+
+      assign(socket,
+        change: change,
+        comments: Changes.comments(change),
+        page_title: "Comments #{Change.label(change)}"
+      )
+    end)
+  end
+
+  def handle_info(:changed, socket),
+    do: {:noreply, assign(socket, comments: Changes.comments(socket.assigns.change))}
+
+  def handle_event("comment", %{"text" => text}, socket) when is_binary(text) do
+    case Changes.comment(socket.assigns.actor, socket.assigns.change, text) do
+      :ok -> {:noreply, socket |> clear_flash() |> Load.reset_form("comment")}
+      {:error, reason} -> {:noreply, Load.refused(socket, reason)}
+    end
+  end
+
+  def render(assigns) do
+    ~H"""
+    <.page
+      flash={@flash}
+      actor={@actor}
+      connected={@connected}
+      crumbs={Load.crumbs(@change, [{"Comments", "comments"}])}
+    >
+      <h1>Comments</h1>
+      <p :if={@comments == []} class="muted">Nobody has commented yet.</p>
+      <ul :if={@comments != []} class="rows history">
+        <li :for={comment <- @comments}>
+          <.time at={comment.inserted_at} />
+          <span class="grow">
+            <strong>{comment.person.username}</strong>
+            <span class="detail"><.untrusted text={comment.text} /></span>
+          </span>
+        </li>
+      </ul>
+      <section :if={@can_act} class="panel">
+        <.write_box id="comment" event="comment" label="Comment for other people" button="Comment" />
+        <p class="muted">
+          The agent does not see comments. To tell it something, use the change's page.
+        </p>
+        <.public_notice />
+      </section>
     </.page>
     """
   end

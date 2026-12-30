@@ -133,6 +133,7 @@ defmodule PumphouseWeb.AccessTest do
       {PumphouseWeb.ChangeLive, "instruct"} => {change, %{"text" => "x"}},
       {PumphouseWeb.ChangeLive, "continue"} => {change, %{}},
       {PumphouseWeb.ChangeLive, "stop"} => {change, %{}},
+      {PumphouseWeb.CommentsLive, "comment"} => {change <> "/comments", %{"text" => "x"}},
       {PumphouseWeb.StageLive, "approve"} => {change <> "/intent", %{"commit" => commit}},
       {PumphouseWeb.StageLive, "reject"} =>
         {change <> "/intent", %{"commit" => commit, "text" => "x"}},
@@ -140,6 +141,7 @@ defmodule PumphouseWeb.AccessTest do
       {PumphouseWeb.RunLive, "continue"} => {run_page, %{}},
       {PumphouseWeb.RunLive, "stop"} => {run_page, %{}},
       # A viewer cannot even open these pages.
+      {PumphouseWeb.InboxLive, "continue"} => :private,
       {PumphouseWeb.InvitationsLive, "invite"} => :private,
       {PumphouseWeb.InvitationsLive, "revoke"} => :private,
       {PumphouseWeb.NewProjectLive, "validate"} => :private,
@@ -152,7 +154,7 @@ defmodule PumphouseWeb.AccessTest do
     do:
       for(
         table <-
-          ~w(changes gates runs instructions approvals history projects invitations project_limits),
+          ~w(changes gates comments runs instructions approvals history projects invitations project_limits),
         do: Repo.query!("SELECT * FROM #{table}").rows
       )
 
@@ -410,6 +412,29 @@ defmodule PumphouseWeb.AccessTest do
     dev |> element("button", "Stop") |> render_click()
     for view <- [owner, dev], do: assert(render(view) =~ "Stopped")
     assert Runs.active(change) == nil
+  end
+
+  test "a developer finds waiting work in the inbox and continues it there", %{change: change} do
+    {:ok, view, html} = live(developer(), "/approvals")
+    assert html =~ "Review the intent"
+    :ok = Changes.instruct(actor(), change, "Go")
+    assert render(view) =~ "Nothing is waiting for a person."
+    Runs.finish(Runs.active(change), :interrupted, "The runner was evicted or stopped.")
+    assert render(view) =~ "The runner was evicted or stopped."
+    view |> element("button", "Continue the run") |> render_click()
+    assert Runs.active(change).person_id == person(2, "dev").id
+    assert render(view) =~ "Nothing is waiting for a person."
+    render_hook(view, "continue", %{"id" => "#{change.id}"})
+    assert Repo.aggregate(Runs.Run, :count) == 3
+  end
+
+  test "people comment on a change, and others see it without reloading" do
+    {:ok, viewer, _html} = live(viewer(), "/projects/shop/changes/0001/comments")
+    refute has_element?(viewer, "#comment")
+    {:ok, dev, _html} = live(developer(), "/projects/shop/changes/0001/comments")
+    dev |> form("#comment", %{"text" => "Looks <b>right</b>"}) |> render_submit()
+    assert_push_event(dev, "reset", %{id: "comment"})
+    assert render(viewer) =~ "Looks &lt;b&gt;right&lt;/b&gt;"
   end
 
   test "a run's page follows it live", %{change: change} do

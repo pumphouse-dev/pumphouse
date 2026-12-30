@@ -32,6 +32,13 @@ defmodule Pumphouse.Changes.Change do
   def stage_path(%__MODULE__{} = change, stage) when stage in [:intent, :spec, :build],
     do: "changes/#{label(change)}/#{stage}.md"
 
+  @doc "The gate that waits for a person, or nil. The change's gates must be loaded."
+  def waiting_gate(%__MODULE__{gates: gates}) when is_list(gates) do
+    Enum.find(Pumphouse.Changes.Gates.names(), fn name ->
+      Enum.any?(gates, &(&1.name == name and &1.state == :waiting))
+    end)
+  end
+
   def stage_text(%__MODULE__{intent_text: text}, :intent), do: text
   def stage_text(%__MODULE__{spec_text: text}, :spec), do: text
   def stage_text(%__MODULE__{build_text: text}, :build), do: text

@@ -3,7 +3,7 @@ defmodule Pumphouse.Changes do
   import Ecto.Query
   import Pumphouse.Accounts.Actor, only: [is_developer: 1]
   alias Pumphouse.Accounts.Actor
-  alias Pumphouse.Changes.{Approval, Change, ChangeFile, Gate, Gates, Plan, Sync}
+  alias Pumphouse.Changes.{Approval, Change, ChangeFile, Comment, Gate, Gates, Plan, Sync}
   alias Pumphouse.{Events, GitHub, History, Previews, Projects, Repo, Runs}
   alias Pumphouse.Projects.Project
   alias Pumphouse.Runs.Run
@@ -101,6 +101,31 @@ defmodule Pumphouse.Changes do
         {:ok, trimmed}
     end
   end
+
+  def comments(%Change{id: id}),
+    do: Repo.all(from c in Comment, where: c.change_id == ^id, order_by: c.id, preload: :person)
+
+  @doc "Leaves a comment for other people."
+  def comment(%Actor{role: role, person: person}, %Change{} = change, comment)
+      when is_developer(role) and is_binary(comment) do
+    with {:ok, comment} <- text(comment, "Write a comment first.") do
+      {:ok, _} =
+        Repo.transact(fn ->
+          History.add(change.project_id, "Commented",
+            change_id: change.id,
+            person_id: person.id,
+            detail: comment
+          )
+
+          {:ok, Repo.insert!(%Comment{change_id: change.id, person_id: person.id, text: comment})}
+        end)
+
+      Events.change_changed(change.project_id, change.id)
+      :ok
+    end
+  end
+
+  def comment(%Actor{}, %Change{}, _comment), do: {:error, :forbidden}
 
   @doc "Sends an instruction to the agent. If no run is active, this starts one."
   def instruct(%Actor{role: role, person: person}, %Change{state: :open} = change, instruction)

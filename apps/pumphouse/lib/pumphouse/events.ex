@@ -5,18 +5,21 @@ defmodule Pumphouse.Events do
     do: Phoenix.PubSub.subscribe(Pumphouse.PubSub, topic)
 
   def projects, do: "projects"
+  def inbox, do: "inbox"
   def project(id) when is_integer(id), do: "project:#{id}"
   def change(id) when is_integer(id), do: "change:#{id}"
   def run(id) when is_integer(id), do: "run:#{id}"
 
   def project_changed(id) when is_integer(id) do
     broadcast(projects(), :changed)
+    broadcast(inbox(), :changed)
     broadcast(project(id), :changed)
   end
 
   def change_changed(project_id, change_id)
       when is_integer(project_id) and is_integer(change_id) do
     broadcast(project(project_id), :changed)
+    broadcast(inbox(), :changed)
     broadcast(change(change_id), :changed)
   end
 

@@ -1,0 +1,60 @@
+defmodule PumphouseWeb.InboxLive do
+  use PumphouseWeb, :live_view
+  alias Pumphouse.{Changes, Events, Inbox}
+  alias PumphouseWeb.Load
+
+  def mount(_params, _session, socket) do
+    if connected?(socket), do: Events.subscribe(Events.inbox())
+    {:ok, assign(socket, items: Inbox.list(), page_title: "Inbox")}
+  end
+
+  def handle_info(:changed, socket), do: {:noreply, assign(socket, items: Inbox.list())}
+
+  def handle_event("continue", %{"id" => id}, socket) when is_binary(id) do
+    case Enum.find(socket.assigns.items, &(Integer.to_string(&1.change.id) == id)) do
+      nil ->
+        {:noreply, assign(socket, items: Inbox.list())}
+
+      item ->
+        case Changes.continue(socket.assigns.actor, item.change) do
+          :ok -> {:noreply, socket |> clear_flash() |> assign(items: Inbox.list())}
+          {:error, reason} -> {:noreply, Load.refused(socket, reason)}
+        end
+    end
+  end
+
+  def render(assigns) do
+    ~H"""
+    <.page flash={@flash} actor={@actor} connected={@connected} crumbs={[{"Inbox", ~p"/approvals"}]}>
+      <h1>Inbox</h1>
+      <p :if={@items == []} class="muted">Nothing is waiting for a person.</p>
+      <ul :if={@items != []} class="rows inbox">
+        <li :for={item <- @items} id={"item-#{item.change.id}"}>
+          <.link navigate={path(item.change)}>
+            <code>{item.change.project.name} {Change.label(item.change)}</code>
+            <span class="grow"><.untrusted text={item.change.title} /></span>
+          </.link>
+          <.link
+            :if={item.gate}
+            class="button primary"
+            navigate={path(item.change) <> "/#{item.gate}"}
+          >
+            Review the {String.downcase(gate_name(item.gate))}
+          </.link>
+          <.run_badge :if={item.run} state={item.run.state} />
+          <button
+            :if={item.run}
+            class="button"
+            phx-click="continue"
+            phx-value-id={item.change.id}
+            aria-label={"Continue the run of #{item.change.project.name} #{Change.label(item.change)}"}
+          >Continue the run</button>
+          <p :if={item.run && item.run.error} class="error"><.untrusted text={item.run.error} /></p>
+        </li>
+      </ul>
+    </.page>
+    """
+  end
+
+  defp path(change), do: ~p"/projects/#{change.project.name}/changes/#{Change.label(change)}"
+end

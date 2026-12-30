@@ -44,6 +44,7 @@ defmodule PumphouseWeb.Router do
     get "/", HomeController, :index
 
     live_session :human do
+      live "/approvals", InboxLive
       live "/invitations", InvitationsLive
       live "/projects", ProjectsLive
       live "/projects/new", NewProjectLive
@@ -55,6 +56,7 @@ defmodule PumphouseWeb.Router do
       live "/projects/:project/changes/:change/intent", StageLive, :intent
       live "/projects/:project/changes/:change/spec", StageLive, :spec
       live "/projects/:project/changes/:change/build", StageLive, :build
+      live "/projects/:project/changes/:change/comments", CommentsLive
       live "/projects/:project/changes/:change/approvals", ApprovalsLive
       live "/projects/:project/changes/:change/runs", RunsLive
       live "/projects/:project/changes/:change/runs/:run", RunLive
