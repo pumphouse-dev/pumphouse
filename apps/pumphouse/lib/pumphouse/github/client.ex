@@ -335,6 +335,24 @@ defmodule Pumphouse.GitHub.Client do
     end
   end
 
+  @impl true
+  def find_user(username) do
+    case call(:get, "/users/#{username}", :installation) do
+      {:ok, 200, %{"id" => id, "login" => login, "type" => "User"}} when is_integer(id) ->
+        {:ok, %{id: id, username: login}}
+
+      # An organization or a bot cannot sign in.
+      {:ok, 200, _other} ->
+        {:ok, nil}
+
+      {:ok, 404, _} ->
+        {:ok, nil}
+
+      other ->
+        failure(other)
+    end
+  end
+
   defp report_ready(repo, commit) do
     body = %{
       name: "pumphouse/ready",

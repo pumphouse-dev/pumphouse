@@ -7,6 +7,7 @@ defmodule PumphouseWeb.Access do
   alias PumphouseWeb.{
     ChangeLive,
     ChangesLive,
+    InvitationsLive,
     NewProjectLive,
     ProjectLive,
     RunLive,
@@ -14,9 +15,10 @@ defmodule PumphouseWeb.Access do
     StageLive
   }
 
-  @pages %{NewProjectLive => :owner, SettingsLive => :owner}
+  @pages %{InvitationsLive => :owner, NewProjectLive => :owner, SettingsLive => :owner}
 
   @events %{
+    InvitationsLive => %{"invite" => :owner, "revoke" => :owner},
     NewProjectLive => %{"validate" => :owner, "create" => :owner},
     SettingsLive => %{"delete" => :owner},
     ProjectLive => %{"create_change" => :developer},

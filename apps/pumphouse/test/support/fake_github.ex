@@ -4,7 +4,18 @@ defmodule Pumphouse.GitHub.Fake do
   use Agent
 
   def start_link(_), do: Agent.start_link(&new/0, name: __MODULE__)
-  defp new, do: %{repos: %{}, commits: %{}, next: 500, failures: %{}, stale: {0, nil}, calls: []}
+
+  defp new,
+    do: %{
+      repos: %{},
+      commits: %{},
+      next: 500,
+      failures: %{},
+      stale: {0, nil},
+      calls: [],
+      users: %{"dev" => 2}
+    }
+
   def reset, do: Agent.update(__MODULE__, fn _ -> new() end)
 
   @doc "Makes the next calls to a function fail."
@@ -34,6 +45,10 @@ defmodule Pumphouse.GitHub.Fake do
       {sha, put_in(state.repos[repo_id].branches[branch], sha)}
     end)
   end
+
+  @doc "Says which account a username belongs to now."
+  def set_user(username, id),
+    do: Agent.update(__MODULE__, &put_in(&1.users[username], id))
 
   def set_pull(repo_id, branch, pull),
     do: Agent.update(__MODULE__, &put_in(&1.repos[repo_id].pulls[branch], pull))
@@ -179,6 +194,14 @@ defmodule Pumphouse.GitHub.Fake do
   @impl true
   def ci_run(%{id: id}, commit),
     do: call(:ci_run, [id, commit], &{{:ok, &1.repos[id].ci[commit]}, &1})
+
+  @impl true
+  def find_user(username) do
+    call(:find_user, [username], fn state ->
+      id = state.users[username]
+      {{:ok, id && %{id: id, username: username}}, state}
+    end)
+  end
 
   @impl true
   def upgrade_workflow(%{id: id}, path, text) do

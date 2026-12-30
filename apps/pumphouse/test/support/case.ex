@@ -72,6 +72,21 @@ defmodule Pumphouse.Case do
     init_test_session(visit(), %{"token" => token, live_socket_id: Accounts.socket_id(session.id)})
   end
 
+  @doc "A browser whose person the owner has invited."
+  def developer(id \\ 2, username \\ "dev") do
+    GitHub.Fake.set_user(username, id)
+    {:ok, _invitation} = Accounts.invite(actor(), username)
+    signed_in(id, username)
+  end
+
+  @doc "A browser whose person was invited and then lost the invitation."
+  def revoked(id \\ 3, username \\ "former") do
+    developer(id, username)
+    invitation = Enum.find(Accounts.invitations(), &(&1.github_id == id))
+    :ok = Accounts.revoke(actor(), invitation)
+    signed_in(id, username)
+  end
+
   def sign_in(id, username) do
     {_url, state} = Accounts.start_sign_in()
     Accounts.finish_sign_in(state, state, "#{id}:#{username}")

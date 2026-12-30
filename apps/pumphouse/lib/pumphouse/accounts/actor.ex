@@ -14,15 +14,17 @@ defmodule Pumphouse.Accounts.Actor do
 
   defguard is_developer(role) when role in [:owner, :developer]
 
-  def new(%Session{person: nil} = session, _owner_id),
+  def new(%Session{person: nil} = session, _owner_id, _invited?),
     do: %__MODULE__{role: :viewer, session: session}
 
-  def new(%Session{person: %Person{github_id: owner_id} = person} = session, owner_id) do
+  def new(%Session{person: %Person{github_id: owner_id} = person} = session, owner_id, _invited?) do
     %__MODULE__{role: :owner, session: session, person: person}
   end
 
-  def new(%Session{person: %Person{} = person} = session, _owner_id) do
-    %__MODULE__{role: :viewer, session: session, person: person}
+  def new(%Session{person: %Person{} = person} = session, _owner_id, invited?)
+      when is_boolean(invited?) do
+    role = if invited?, do: :developer, else: :viewer
+    %__MODULE__{role: role, session: session, person: person}
   end
 
   def allowed?(%__MODULE__{role: :owner}, needed) when needed in @roles, do: true

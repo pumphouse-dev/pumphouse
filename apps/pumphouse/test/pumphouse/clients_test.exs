@@ -150,6 +150,20 @@ defmodule Pumphouse.ClientsTest do
     assert {:error, "GitHub answered 403: no"} = Client.delete_repo(7)
   end
 
+  test "only a person's account can be found by its username" do
+    stub(%{
+      {"GET", "/users/Sam"} => {200, %{id: 9, login: "sam", type: "User"}},
+      {"GET", "/users/org"} => {200, %{id: 8, login: "org", type: "Organization"}},
+      {"GET", "/users/none"} => {404, %{message: "Not Found"}},
+      {"GET", "/users/down"} => {500, %{}}
+    })
+
+    assert Client.find_user("Sam") == {:ok, %{id: 9, username: "sam"}}
+    assert Client.find_user("org") == {:ok, nil}
+    assert Client.find_user("none") == {:ok, nil}
+    assert {:error, _} = Client.find_user("down")
+  end
+
   test "a force push also counts the files that only the old commits touched" do
     {old, new} = {String.duplicate("a", 40), String.duplicate("b", 40)}
     path = "/repos/example-org/shop/compare/"

@@ -13,6 +13,7 @@ defmodule PumphouseWeb.AccessTest do
   ]
   # A viewer may never open these, including the ones that later steps add.
   @private ["/approvals", "/invitations", "/projects/new", "/projects/:project/settings"]
+  @owners @private -- ["/approvals"]
 
   setup do
     project = project()
@@ -86,13 +87,32 @@ defmodule PumphouseWeb.AccessTest do
     end
   end
 
-  test "a viewer can open every page except the private ones", %{run: run} do
-    for {:get, path} <- routes(PumphouseWeb.Router), {:get, path} not in @open, path != "/" do
-      conn = get(viewer(), fill(path, run))
+  # Someone who passed the captcha, someone who was never invited, and someone who no longer is.
+  defp viewers,
+    do: %{captcha: viewer(), stranger: signed_in(55, "stranger"), revoked: revoked()}
+
+  test "a viewer of any kind can open every page except the private ones", %{run: run} do
+    for {kind, browser} <- viewers(),
+        {:get, path} <- routes(PumphouseWeb.Router),
+        {:get, path} not in @open,
+        path != "/" do
+      conn = get(browser, fill(path, run))
 
       if path in @private,
+        do: assert(redirected_to(conn) == "/projects", "#{kind} #{path}"),
+        else: assert(html_response(conn, 200) =~ "Viewer", "#{kind} #{path}")
+    end
+  end
+
+  test "a developer can open every page except the owner's", %{run: run} do
+    browser = developer()
+
+    for {:get, path} <- routes(PumphouseWeb.Router), {:get, path} not in @open, path != "/" do
+      conn = get(browser, fill(path, run))
+
+      if path in @owners,
         do: assert(redirected_to(conn) == "/projects", path),
-        else: assert(html_response(conn, 200) =~ "Viewer", path)
+        else: assert(html_response(conn, 200) =~ "Developer", path)
     end
   end
 
@@ -120,6 +140,8 @@ defmodule PumphouseWeb.AccessTest do
       {PumphouseWeb.RunLive, "continue"} => {run_page, %{}},
       {PumphouseWeb.RunLive, "stop"} => {run_page, %{}},
       # A viewer cannot even open these pages.
+      {PumphouseWeb.InvitationsLive, "invite"} => :private,
+      {PumphouseWeb.InvitationsLive, "revoke"} => :private,
       {PumphouseWeb.NewProjectLive, "validate"} => :private,
       {PumphouseWeb.NewProjectLive, "create"} => :private,
       {PumphouseWeb.SettingsLive, "delete"} => :private
@@ -129,7 +151,8 @@ defmodule PumphouseWeb.AccessTest do
   defp everything,
     do:
       for(
-        table <- ["changes", "gates", "runs", "instructions", "approvals", "history", "projects"],
+        table <-
+          ~w(changes gates runs instructions approvals history projects invitations project_limits),
         do: Repo.query!("SELECT * FROM #{table}").rows
       )
 
@@ -140,21 +163,14 @@ defmodule PumphouseWeb.AccessTest do
     assert Enum.sort(listed) == Enum.sort(Map.keys(samples)),
            "each event in PumphouseWeb.Access needs a sample here"
 
+    viewers = viewers()
     before = everything()
 
-    for {{_view, event}, {path, params}} <- samples do
-      {:ok, view, _html} = live(viewer(), path)
-      assert render_hook(view, event, params) =~ "You cannot do that."
-      assert everything() == before
+    for {kind, browser} <- viewers, {{_view, event}, {path, params}} <- samples do
+      {:ok, view, _html} = live(browser, path)
+      assert render_hook(view, event, params) =~ "You cannot do that.", "#{kind} #{event}"
+      assert everything() == before, "#{kind} #{event}"
     end
-
-    # Someone who signed in without an invitation is a viewer too.
-    {:ok, view, _html} = live(signed_in(55, "stranger"), "/projects/shop/changes/0001/intent")
-
-    assert render_hook(view, "approve", %{"commit" => change.head_commit}) =~
-             "You cannot do that."
-
-    assert everything() == before
   end
 
   test "events that nobody listed are refused for everyone" do
@@ -174,6 +190,45 @@ defmodule PumphouseWeb.AccessTest do
     {:ok, view, _html} = live(signed_in(), "/projects/shop")
     send(view.pid, :session_expired)
     assert_redirect(view, "/session")
+  end
+
+  test "revoking an invitation closes the person's open pages and leaves everyone else's" do
+    revoked = developer()
+    other = developer(4, "other")
+    {:ok, view, _html} = live(revoked, "/projects/shop/changes/0001")
+    {:ok, kept, _html} = live(other, "/projects/shop/changes/0001")
+    {:ok, actor} = Accounts.actor(Plug.Conn.get_session(revoked, "token"))
+    {:ok, other} = Accounts.actor(Plug.Conn.get_session(other, "token"))
+    @endpoint.subscribe(Accounts.socket_id(actor.session.id))
+    @endpoint.subscribe(Accounts.socket_id(other.session.id))
+
+    {:ok, owner, _html} = live(signed_in(), "/invitations")
+    owner |> element("button[aria-label='Revoke the invitation of dev']") |> render_click()
+
+    mine = Accounts.socket_id(actor.session.id)
+    assert_receive %Phoenix.Socket.Broadcast{event: "disconnect", topic: ^mine}
+    refute_receive %Phoenix.Socket.Broadcast{event: "disconnect"}, 50
+    render_hook(view, "instruct", %{"text" => "x"})
+    assert_redirect(view, "/session")
+    refute render_hook(kept, "instruct", %{"text" => "x"}) =~ "You cannot do that."
+  end
+
+  test "the owner invites people from the browser" do
+    Fake.set_user("sam", 9)
+    Fake.set_user("owner", 1)
+    {:ok, view, html} = live(signed_in(), "/invitations")
+    assert html =~ "Nobody is invited yet."
+    invite = &(view |> form("#invite", %{"username" => &1}) |> render_submit())
+
+    assert invite.("nobody") =~ "GitHub has no person named nobody."
+    assert invite.("../orgs/x") =~ "This is not a GitHub username."
+    assert invite.("owner") =~ "The owner needs no invitation."
+    refute_push_event(view, "reset", %{}, 20)
+    assert invite.("@sam") =~ "GitHub ID 9"
+    assert_push_event(view, "reset", %{id: "invite"})
+    assert invite.("sam") =~ "sam is already invited."
+
+    assert html_response(get(signed_in(9, "sam"), "/projects/shop"), 200) =~ "Start a change"
   end
 
   test "a visitor starts a viewer session with the captcha", _context do

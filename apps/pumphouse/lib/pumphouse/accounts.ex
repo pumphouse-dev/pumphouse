@@ -1,8 +1,8 @@
 defmodule Pumphouse.Accounts do
-  @moduledoc "Human sessions, and who the person behind each one is."
+  @moduledoc "Human sessions, who the person behind each one is, and who is invited."
   import Ecto.Query
-  alias Pumphouse.Accounts.{Actor, Person, Session, SignInAttempt}
-  alias Pumphouse.{Config, Repo, Secret, SignIn}
+  alias Pumphouse.Accounts.{Actor, Invitation, Person, Session, SignInAttempt}
+  alias Pumphouse.{Config, GitHub, Repo, Secret, SignIn}
 
   @session_hours 8
   @attempt_minutes 10
@@ -31,11 +31,19 @@ defmodule Pumphouse.Accounts do
 
     case Repo.one(query) do
       nil -> :error
-      %Session{} = session -> {:ok, Actor.new(session, Config.get().owner_github_id)}
+      %Session{} = session -> {:ok, actor_of(session)}
     end
   end
 
   def actor(_missing), do: :error
+
+  defp actor_of(%Session{person: person} = session),
+    do: Actor.new(session, Config.get().owner_github_id, invited?(person))
+
+  defp invited?(nil), do: false
+
+  defp invited?(%Person{github_id: github_id}),
+    do: Repo.exists?(from i in Invitation, where: i.github_id == ^github_id)
 
   def end_session(%Session{id: id}) do
     Repo.delete_all(from s in Session, where: s.id == ^id)
@@ -46,6 +54,52 @@ defmodule Pumphouse.Accounts do
       payload: %{}
     })
   end
+
+  @doc "Everyone who is invited, with the person if they have signed in."
+  def invitations, do: Repo.all(from i in Invitation, order_by: i.id, preload: :person)
+
+  @doc "Invites a GitHub account as a developer on every project. GitHub says which ID the username has now."
+  def invite(%Actor{role: :owner}, username) when is_binary(username) do
+    username = username |> String.trim() |> String.trim_leading("@")
+    owner_id = Config.get().owner_github_id
+
+    with true <- Regex.match?(~r/\A[A-Za-z0-9-]{1,39}\z/, username),
+         {:ok, %{id: github_id, username: username}} when github_id != owner_id <-
+           GitHub.find_user(username) do
+      Repo.insert(%Invitation{github_id: github_id, username: username},
+        on_conflict: :nothing,
+        conflict_target: :github_id
+      )
+      |> case do
+        {:ok, %Invitation{id: nil}} -> {:error, "#{username} is already invited."}
+        {:ok, %Invitation{} = invitation} -> {:ok, invitation}
+      end
+    else
+      false -> {:error, "This is not a GitHub username."}
+      {:ok, nil} -> {:error, "GitHub has no person named #{username}."}
+      {:ok, %{}} -> {:error, "The owner needs no invitation."}
+      {:error, _reason} -> {:error, "GitHub could not be reached. Try again."}
+    end
+  end
+
+  def invite(%Actor{}, _username), do: {:error, :forbidden}
+
+  @doc "Takes an invitation back. The person's sessions end, which closes every page that they have open."
+  def revoke(%Actor{role: :owner}, %Invitation{id: id, github_id: github_id}) do
+    {:ok, sessions} =
+      Repo.transact(fn ->
+        Repo.delete_all(from i in Invitation, where: i.id == ^id)
+
+        {:ok,
+         Repo.all(
+           from s in Session, join: p in assoc(s, :person), where: p.github_id == ^github_id
+         )}
+      end)
+
+    Enum.each(sessions, &end_session/1)
+  end
+
+  def revoke(%Actor{}, %Invitation{}), do: {:error, :forbidden}
 
   @doc "The name that closes every LiveView connection of a session."
   def socket_id(session_id) when is_integer(session_id), do: "session:#{session_id}"

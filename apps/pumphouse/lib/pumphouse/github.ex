@@ -28,6 +28,8 @@ defmodule Pumphouse.GitHub do
   @callback ci_run(repo(), String.t()) ::
               {:ok, %{id: integer(), completed: boolean()} | nil} | {:error, term()}
   @callback upgrade_workflow(repo(), String.t(), String.t()) :: :ok | {:error, term()}
+  @callback find_user(String.t()) ::
+              {:ok, %{id: integer(), username: String.t()} | nil} | {:error, term()}
 
   defp client, do: Application.fetch_env!(:pumphouse, :github)
 
@@ -44,4 +46,5 @@ defmodule Pumphouse.GitHub do
   def find_pull(repo, branch), do: client().find_pull(repo, branch)
   def ci_run(repo, commit), do: client().ci_run(repo, commit)
   def upgrade_workflow(repo, path, text), do: client().upgrade_workflow(repo, path, text)
+  def find_user(username) when is_binary(username), do: client().find_user(username)
 end

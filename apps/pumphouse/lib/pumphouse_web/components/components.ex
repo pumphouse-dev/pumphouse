@@ -24,6 +24,7 @@ defmodule PumphouseWeb.Components do
         <span :for={{label, path} <- @crumbs} class="crumb"><.link navigate={path}>{label}</.link></span>
       </nav>
       <div class="who">
+        <a :if={@actor.role == :owner} href="/invitations">Invitations</a>
         <span :if={@actor.person}>{@actor.person.username}</span>
         <span class="muted">{role_name(@actor.role)}</span>
         <a :if={!@actor.person} href="/session">Sign in</a>
