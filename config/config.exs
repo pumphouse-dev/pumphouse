@@ -14,6 +14,8 @@ config :pumphouse, Oban,
   notifier: Oban.Notifiers.PG,
   repo: Pumphouse.Repo,
   queues: [default: 5],
+  # A job that was cut off by a Spot interruption is tried again. No job may run longer than two minutes.
+  lifeline: [rescue_after: {5, :minutes}],
   plugins: [{Oban.Plugins.Pruner, max_age: 7 * 24 * 3600}]
 
 config :pumphouse, PumphouseWeb.Endpoint,
