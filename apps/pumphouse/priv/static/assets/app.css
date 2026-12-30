@@ -124,6 +124,13 @@ textarea { resize: vertical; }
 .diff { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 0.75rem; }
 .diff summary { padding: 0.625rem 1rem; cursor: pointer; overflow-wrap: anywhere; }
 .diff summary .muted { margin-left: 0.75rem; font-size: 0.875rem; }
+.diff.highlighted { border-color: var(--text); }
+.diff .flag { margin-left: 0.75rem; font-size: 0.875rem; font-weight: 500; }
+.aid { margin-bottom: 1.5rem; }
+.aid h3 { font-size: 1rem; font-weight: 500; margin: 0 0 0.5rem; }
+.aid ul { list-style: none; display: grid; gap: 0.25rem; }
+.aid li { overflow-wrap: anywhere; }
+.aid .muted { margin-left: 0.75rem; font-size: 0.875rem; }
 .diff pre { border-top: 1px solid var(--line); padding: 0.75rem 1rem; font-size: 0.8125rem; }
 .diff p { padding: 0 1rem; }
 .added { color: #a9d8ba; }

@@ -11,7 +11,9 @@ defmodule Cli.Images do
     ".gcloudignore"
   ]
   @images %{
-    app: @elixir ++ ["apps/pumphouse", "starter", "images/app"],
+    app:
+      @elixir ++
+        ["apps/pumphouse", "starter", "images/app", "images/sandbox/dependency_files.yaml"],
     controller: @elixir ++ ["apps/controller", "images/controller"],
     runner: @elixir ++ ["apps/runner", "images/runner"],
     sandbox: @elixir ++ ["apps/command_server", "images/sandbox"],

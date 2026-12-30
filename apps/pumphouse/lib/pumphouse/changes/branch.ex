@@ -119,7 +119,7 @@ defmodule Pumphouse.Changes.Branch do
         :rebase
       ])
       |> Map.to_list()
-      |> Keyword.put(:merge_error, nil)
+      |> Keyword.merge(merge_error: nil, files_incomplete: files == :too_many)
 
     result =
       Repo.transact(fn ->

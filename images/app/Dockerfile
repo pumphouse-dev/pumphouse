@@ -10,6 +10,7 @@ COPY apps/protocol/mix.exs apps/protocol/mix.exs
 COPY apps/pumphouse/mix.exs apps/pumphouse/mix.exs
 RUN mix deps.get --only prod && mix deps.compile
 COPY starter starter
+COPY images/sandbox/dependency_files.yaml images/sandbox/dependency_files.yaml
 COPY apps/protocol apps/protocol
 COPY apps/pumphouse apps/pumphouse
 RUN mix compile --warnings-as-errors && mix release pumphouse

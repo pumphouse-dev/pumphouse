@@ -1,7 +1,7 @@
 defmodule PumphouseWeb.Components do
   @moduledoc "The parts that pages share. Text from outside the app is only ever shown through `untrusted` and `markdown`."
   use Phoenix.Component
-  alias Pumphouse.Changes.{Change, Gates}
+  alias Pumphouse.Changes.{Aids, Change, Gates}
   alias Pumphouse.Content.{Markdown, Text}
 
   attr :flash, :map, required: true
@@ -435,14 +435,57 @@ defmodule PumphouseWeb.Components do
     """
   end
 
-  attr :files, :list, required: true
+  attr :change, :map, required: true
+
+  @doc "The files that an approver should look at first."
+  def aids(assigns) do
+    assigns =
+      assign(assigns,
+        unplanned: Aids.unplanned(assigns.change),
+        highlighted: Enum.filter(Aids.changed(assigns.change), &Aids.highlight(&1.path))
+      )
+
+    ~H"""
+    <p :if={@change.files_incomplete} class="error">
+      <.icon name="fail" />
+      This change is too large for GitHub to list all of its files. Look at the pull request on GitHub before you decide.
+    </p>
+    <div :if={@unplanned != []} class="aid">
+      <h3>Changed files that the plan does not list</h3>
+      <ul>
+        <li :for={file <- @unplanned}><code><.untrusted text={file.path} /></code></li>
+      </ul>
+    </div>
+    <div :if={@highlighted != []} class="aid">
+      <h3>Files that decide what is installed, built, or allowed</h3>
+      <ul>
+        <li :for={file <- @highlighted}>
+          <code><.untrusted text={file.path} /></code>
+          <span class="muted">{highlight_name(Aids.highlight(file.path))}</span>
+        </li>
+      </ul>
+    </div>
+    """
+  end
+
+  defp highlight_name(:dependency), do: "Dependencies"
+  defp highlight_name(:configuration), do: "Configuration"
+
+  attr :change, :map, required: true
 
   def diff(assigns) do
+    assigns = assign(assigns, files: Aids.changed(assigns.change))
+
     ~H"""
-    <details :for={file <- @files} class="diff" open={length(@files) <= 10}>
+    <details
+      :for={file <- @files}
+      class={["diff", Aids.highlight(file.path) && "highlighted"]}
+      open={length(@files) <= 10 or Aids.highlight(file.path) != nil}
+    >
       <summary>
         <code><.untrusted text={file.path} /></code>
-        <span :if={!file.planned and not String.starts_with?(file.path, "changes/")} class="muted">Not in the plan</span>
+        <span :if={kind = Aids.highlight(file.path)} class="flag">{highlight_name(kind)}</span>
+        <span :if={Aids.unplanned?(@change, file)} class="muted">Not in the plan</span>
       </summary>
       <pre :if={file.patch}>{patch(file.patch)}</pre>
       <p :if={!file.patch} class="muted">

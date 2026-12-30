@@ -13,6 +13,7 @@ defmodule Pumphouse.Changes.Change do
     field :spec_text, :string
     field :build_text, :string
     field :health_path, :string
+    field :files_incomplete, :boolean, default: false
     # The branch has to be moved onto the latest main before any other run starts.
     field :rebase, Ecto.Enum, values: [:needed, :conflicts]
     field :merge_error, :string

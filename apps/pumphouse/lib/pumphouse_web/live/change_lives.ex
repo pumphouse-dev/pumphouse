@@ -121,6 +121,7 @@ defmodule PumphouseWeb.ChangeLive do
         <h2>Review</h2>
         <.missing checks={@missing} />
         <.findings :if={@review} findings={@review.findings} />
+        <.aids change={@change} />
         <.decide
           :if={@can_act and @gate == :pull_request}
           commit={@change.head_commit}
@@ -132,7 +133,7 @@ defmodule PumphouseWeb.ChangeLive do
         <p :if={!Enum.any?(@change.files, & &1.changed)} class="muted">
           The branch has no changes yet.
         </p>
-        <.diff files={Enum.filter(@change.files, & &1.changed)} />
+        <.diff change={@change} />
       </section>
       <nav class="tabs" aria-label="Change">
         <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/runs"}>All runs</.link>
