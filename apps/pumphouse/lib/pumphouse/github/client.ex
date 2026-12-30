@@ -5,6 +5,8 @@ defmodule Pumphouse.GitHub.Client do
 
   @api "https://api.github.com"
   @upgrade_branch "workflow-upgrade"
+  @failed ["failure", "timed_out", "cancelled", "startup_failure"]
+  @log_bytes 200_000
 
   @impl true
   def create_repo(name, description) do
@@ -289,11 +291,83 @@ defmodule Pumphouse.GitHub.Client do
       {:ok, 200, %{"workflow_runs" => []}} ->
         {:ok, nil}
 
-      {:ok, 200, %{"workflow_runs" => [%{"id" => id, "status" => status} | _]}} ->
-        {:ok, %{id: id, completed: status == "completed"}}
+      {:ok, 200, %{"workflow_runs" => [%{"id" => id, "status" => status} = run | _]}} ->
+        {:ok, %{id: id, attempt: run["run_attempt"] || 1, completed: status == "completed"}}
 
       other ->
         failure(other)
+    end
+  end
+
+  @impl true
+  def failure_log(repo, run_id) do
+    jobs = path(repo) <> "/actions/runs/#{run_id}/jobs"
+
+    with {:ok, 200, %{"jobs" => jobs}} <-
+           call(:get, jobs, :installation, params: [filter: "latest", per_page: 100]) do
+      failed = for %{"conclusion" => ended} = job when ended in @failed <- jobs, do: job
+
+      failed
+      |> Enum.take(3)
+      |> Enum.reduce_while([], fn job, logs ->
+        case job_log(repo, job["id"]) do
+          {:ok, log} -> {:cont, ["Job: #{job["name"]}\n#{log}" | logs]}
+          {:error, reason} -> {:halt, {:error, reason}}
+        end
+      end)
+      |> case do
+        {:error, reason} -> {:error, reason}
+        logs -> {:ok, logs |> Enum.reverse() |> Enum.join("\n\n")}
+      end
+    else
+      other -> failure(other)
+    end
+  end
+
+  # GitHub answers with a link to another host, and Req does not send the token there.
+  defp job_log(repo, id) do
+    options = [decode_body: false, into: &keep_end/2]
+
+    case call(:get, path(repo) <> "/actions/jobs/#{id}/logs", :installation, options) do
+      {:ok, 200, log} -> {:ok, last_error(log)}
+      # GitHub has no log for a job that never started.
+      {:ok, status, _} when status in [404, 410] -> {:ok, "There is no output."}
+      {:ok, status, _} -> {:error, "GitHub answered #{status}"}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  # A log can be huge, and only its end matters.
+  defp keep_end({:data, data}, {request, response}) do
+    body = response.body <> data
+    extra = max(byte_size(body) - @log_bytes, 0)
+    {:cont, {request, %{response | body: binary_part(body, extra, byte_size(body) - extra)}}}
+  end
+
+  # What follows the last error is GitHub's own cleanup.
+  defp last_error(log) do
+    lines =
+      log
+      |> String.replace_invalid("")
+      |> String.replace(~r/\e\[[0-9;]*[A-Za-z]/, "")
+      |> String.split(["\r\n", "\n"])
+      |> Enum.map(&String.replace(&1, ~r/\A\x{FEFF}?\d{4}-\d\d-\d\dT[\d:.]+Z /u, ""))
+
+    kept = lines |> Enum.reverse() |> Enum.drop_while(&(not String.starts_with?(&1, "##[error]")))
+
+    lines = if kept == [], do: lines, else: Enum.reverse(kept)
+
+    lines
+    |> Enum.join("\n")
+    |> String.replace(<<0>>, "")
+    |> String.slice(-4_000, 4_000)
+  end
+
+  @impl true
+  def rerun(repo, run_id) do
+    case call(:post, path(repo) <> "/actions/runs/#{run_id}/rerun", :installation, json: %{}) do
+      {:ok, 201, _} -> :ok
+      other -> failure(other)
     end
   end
 

@@ -743,7 +743,7 @@ The boxes that are still open need two people, and are covered by the [walkthrou
 - [ ] Each event in the gate table keeps and reopens exactly the gates listed.
 - [ ] GitHub refuses to merge a pull request if its CI, review, or pull request gate is incomplete, and refuses a merge by anyone other than the GitHub App.
 - [x] Approving a Build gate never leads straight to the same gate reopening when the next run starts.
-- [ ] A failed CI job or preview deployment appears in the approval inbox and starts nothing by itself. A developer can send the error to the agent with one button.
+- [x] A failed CI job or preview deployment appears in the approval inbox and starts nothing by itself. A developer can send the error to the agent with one button.
 - [ ] Closing an unmerged change stops its run, closes its pull request, and removes its preview and image. Its records can still be viewed, its number is not reused, and a merged change cannot be closed.
 - [x] An instruction sent during a review reaches the next build run.
 - [x] Rebases and conflict fixes go ahead even when a project's limit on active runs is reached.

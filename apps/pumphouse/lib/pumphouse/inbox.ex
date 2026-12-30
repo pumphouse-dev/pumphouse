@@ -1,14 +1,14 @@
 defmodule Pumphouse.Inbox do
   @moduledoc "Everything that waits for a person, across all projects."
   import Ecto.Query
-  alias Pumphouse.Changes.Change
+  alias Pumphouse.Changes.{Change, Failure}
   alias Pumphouse.Repo
   alias Pumphouse.Runs.Run
 
   defmodule Item do
-    @moduledoc "One change that waits, with the gate to decide on, the run that ended early, or both."
-    @enforce_keys [:change, :gate, :run]
-    defstruct [:change, :gate, :run]
+    @moduledoc "One change that waits, with the gate to decide on, the run that ended early, and the check that failed."
+    @enforce_keys [:change, :gate, :run, :failure]
+    defstruct [:change, :gate, :run, :failure]
   end
 
   @doc "The changes that wait, starting with the one that has waited longest."
@@ -31,10 +31,13 @@ defmodule Pumphouse.Inbox do
        %Item{
          change: change,
          gate: Change.waiting_gate(change),
-         run: if(needs_person?(run), do: run)
+         run: if(needs_person?(run), do: run),
+         failure: Failure.of(change)
        }}
     end)
-    |> Enum.reject(fn {_run, item} -> item.gate == nil and item.run == nil end)
+    |> Enum.reject(fn {_run, item} ->
+      item.gate == nil and item.run == nil and item.failure == nil
+    end)
     |> Enum.sort_by(fn {run, item} -> {since(run), item.change.id} end)
     |> Enum.map(&elem(&1, 1))
   end

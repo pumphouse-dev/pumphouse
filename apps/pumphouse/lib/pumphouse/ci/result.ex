@@ -12,6 +12,8 @@ defmodule Pumphouse.CI.Result do
     field :publish, Ecto.Enum, values: @outcomes
     field :digest, :string
     field :github_run_id, :integer
+    field :attempt, :integer
+    field :error, :string
     belongs_to :project, Pumphouse.Projects.Project
     belongs_to :change, Pumphouse.Changes.Change
     timestamps()

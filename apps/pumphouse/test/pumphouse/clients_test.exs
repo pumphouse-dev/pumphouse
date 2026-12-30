@@ -190,6 +190,50 @@ defmodule Pumphouse.ClientsTest do
     assert {:ok, %{files: :too_many}} = Client.compare(@repo, "main", base)
   end
 
+  test "the end of a failed job's output is read without sending the token to where it is stored" do
+    actions = "/repos/example-org/shop/actions"
+    stamp = "2030-01-01T00:00:00.1234567Z "
+
+    log =
+      String.duplicate("#{stamp}noise\n", 20_000) <>
+        "#{stamp}\e[31mFAILED\e[0m tests\n#{stamp}##[error]exit code 1\n#{stamp}cleanup"
+
+    test = self()
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      send(test, {conn.host, Plug.Conn.get_req_header(conn, "authorization")})
+
+      case conn.request_path do
+        "/app/" <> _ ->
+          conn
+          |> Plug.Conn.put_status(201)
+          |> Req.Test.json(%{token: "ghs_installation", expires_at: "2030-01-01T00:00:00Z"})
+
+        ^actions <> "/runs/5/jobs" ->
+          Req.Test.json(conn, %{
+            jobs: [
+              %{id: 1, name: "setup", conclusion: "success"},
+              %{id: 2, name: "check", conclusion: "failure"},
+              %{id: 3, name: "image", conclusion: "skipped"}
+            ]
+          })
+
+        ^actions <> "/jobs/2/logs" ->
+          conn
+          |> Plug.Conn.put_resp_header("location", "https://logs.example.com/log")
+          |> Plug.Conn.send_resp(302, "")
+
+        "/log" ->
+          Plug.Conn.send_resp(conn, 200, log)
+      end
+    end)
+
+    assert {:ok, "Job: check\n" <> text} = Client.failure_log(@repo, 5)
+    assert String.ends_with?(text, "noise\nFAILED tests\n##[error]exit code 1")
+    assert String.length(text) == 4_000
+    assert_received {"logs.example.com", []}
+  end
+
   test "a person's GitHub token is neither stored nor logged" do
     secret = "gho_person_token"
 

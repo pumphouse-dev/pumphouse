@@ -25,14 +25,24 @@ defmodule PumphouseWeb.Access do
   }
 
   @events %{
-    InboxLive => %{"continue" => :developer},
+    InboxLive => %{
+      "continue" => :developer,
+      "send_failure" => :developer,
+      "rerun" => :developer
+    },
     CommentsLive => %{"comment" => :developer},
     InvitationsLive => %{"invite" => :owner, "revoke" => :owner},
     NewProjectLive => %{"validate" => :owner, "create" => :owner},
     SettingsLive => %{"set_limits" => :owner, "delete" => :owner},
     ProjectLive => %{"create_change" => :developer},
     ChangesLive => %{"create_change" => :developer},
-    ChangeLive => %{"instruct" => :developer, "continue" => :developer, "stop" => :developer},
+    ChangeLive => %{
+      "instruct" => :developer,
+      "continue" => :developer,
+      "stop" => :developer,
+      "send_failure" => :developer,
+      "rerun" => :developer
+    },
     StageLive => %{"approve" => :developer, "reject" => :developer},
     RunLive => %{"instruct" => :developer, "continue" => :developer, "stop" => :developer}
   }

@@ -31,7 +31,10 @@ defmodule Pumphouse.GitHub do
   @callback find_pull(repo(), String.t()) ::
               {:ok, %{number: integer(), state: :open | :closed} | nil} | {:error, term()}
   @callback ci_run(repo(), String.t()) ::
-              {:ok, %{id: integer(), completed: boolean()} | nil} | {:error, term()}
+              {:ok, %{id: integer(), attempt: integer(), completed: boolean()} | nil}
+              | {:error, term()}
+  @callback failure_log(repo(), integer()) :: {:ok, String.t()} | {:error, term()}
+  @callback rerun(repo(), integer()) :: :ok | {:error, term()}
   @callback upgrade_workflow(repo(), String.t(), String.t()) :: :ok | {:error, term()}
   @callback find_user(String.t()) ::
               {:ok, %{id: integer(), username: String.t()} | nil} | {:error, term()}
@@ -50,6 +53,9 @@ defmodule Pumphouse.GitHub do
   def open_pull(repo, branch, title, body), do: client().open_pull(repo, branch, title, body)
   def find_pull(repo, branch), do: client().find_pull(repo, branch)
   def ci_run(repo, commit), do: client().ci_run(repo, commit)
+  @doc "The end of the output of each job that failed in a CI run. The output is untrusted."
+  def failure_log(repo, run_id) when is_integer(run_id), do: client().failure_log(repo, run_id)
+  def rerun(repo, run_id) when is_integer(run_id), do: client().rerun(repo, run_id)
   def upgrade_workflow(repo, path, text), do: client().upgrade_workflow(repo, path, text)
   def find_user(username) when is_binary(username), do: client().find_user(username)
 end

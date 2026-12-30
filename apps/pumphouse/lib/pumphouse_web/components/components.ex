@@ -140,6 +140,41 @@ defmodule PumphouseWeb.Components do
     """
   end
 
+  attr :failure, :map, required: true
+  attr :change, :map, required: true
+  attr :can_act, :boolean, required: true
+
+  @doc "What failed for a change's latest commit. Nothing happens to it until someone decides."
+  def failure(assigns) do
+    ~H"""
+    <div class="failure">
+      <p class="error"><.icon name="fail" /> {failure_name(@failure.kind)}</p>
+      <details>
+        <summary>Error</summary>
+        <pre><.untrusted text={@failure.error} terminal /></pre>
+      </details>
+      <div :if={@can_act} class="actions">
+        <button
+          class="button primary"
+          phx-click="send_failure"
+          phx-value-id={@change.id}
+          phx-value-commit={@failure.commit}
+          phx-disable-with="Sending"
+        >Send to agent</button>
+        <button
+          class="button"
+          phx-click="rerun"
+          phx-value-id={@change.id}
+          phx-disable-with="Starting"
+        >Run CI again</button>
+      </div>
+    </div>
+    """
+  end
+
+  defp failure_name(:ci), do: "CI failed for the latest commit"
+  defp failure_name(:preview), do: "The preview of the latest commit failed"
+
   attr :change, :map, required: true
   attr :project, :map, required: true
 

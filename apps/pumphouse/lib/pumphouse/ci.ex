@@ -1,8 +1,11 @@
 defmodule Pumphouse.CI do
   @moduledoc "Accepts CI results, but only from the shared workflow at the accepted version and the project's own repo."
-  alias Pumphouse.Changes.Change
-  alias Pumphouse.CI.Result
-  alias Pumphouse.{Changes, Config, Events, History, Previews, Repo}
+  import Ecto.Query
+  import Pumphouse.Accounts.Actor, only: [is_developer: 1]
+  alias Pumphouse.Accounts.Actor
+  alias Pumphouse.Changes.{Change, Failure}
+  alias Pumphouse.CI.{ReadLog, Result}
+  alias Pumphouse.{Changes, Config, Events, GitHub, History, Previews, Projects, Repo}
   alias Pumphouse.Projects.Project
   alias Protocol.CiResult
 
@@ -35,6 +38,7 @@ defmodule Pumphouse.CI do
       image: result.image,
       publish: result.publish,
       digest: result.digest,
+      error: headline(result),
       github_run_id: run_id,
       change_id: change && change.id
     ]
@@ -44,23 +48,50 @@ defmodule Pumphouse.CI do
     :ok
   end
 
-  @doc "Notes what GitHub says about a CI run. A run that ends without reporting counts as failed."
-  def seen(%Change{} = change, commit, %{id: run_id, completed: completed}) do
-    case Repo.get_by(Result, project_id: change.project_id, commit: commit) do
-      # A rerun has the same ID, and its result replaces this one when it reports.
-      %Result{state: state} when state in [:passed, :failed] -> :ok
-      %Result{state: :unreported, github_run_id: ^run_id} when completed -> :ok
-      _ -> record_seen(change, commit, run_id, if(completed, do: :unreported, else: :running))
+  defp headline(%CiResult{} = result) do
+    cond do
+      CiResult.passed?(result) -> nil
+      result.check != :success -> "One of the project's own commands failed in CI."
+      result.image != :success -> "The image did not build, or did not become healthy in CI."
+      true -> "The image could not be published."
     end
   end
 
-  defp record_seen(change, commit, run_id, state) do
+  @doc "Notes what GitHub says about a CI run. A run that ends without reporting counts as failed."
+  def seen(%Change{} = change, commit, %{id: run_id, attempt: attempt, completed: completed}) do
+    case Repo.get_by(Result, project_id: change.project_id, commit: commit) do
+      # Right after a rerun was asked for, GitHub can still describe the attempt before it.
+      %Result{github_run_id: ^run_id, attempt: expected}
+      when is_integer(expected) and attempt < expected ->
+        :ok
+
+      # A rerun has the same ID, and its result replaces this one when it reports.
+      %Result{state: state} when state in [:passed, :failed] ->
+        :ok
+
+      %Result{state: :unreported, github_run_id: ^run_id} when completed ->
+        :ok
+
+      _ ->
+        record_seen(
+          change,
+          commit,
+          run_id,
+          attempt,
+          if(completed, do: :unreported, else: :running)
+        )
+    end
+  end
+
+  defp record_seen(change, commit, run_id, attempt, state) do
     {:ok, _} =
       Repo.transact(fn ->
         {:ok,
          store(change.project_id, change, commit,
            state: state,
+           error: if(state == :unreported, do: "CI ended without reporting a result."),
            github_run_id: run_id,
+           attempt: attempt,
            change_id: change.id
          )}
       end)
@@ -77,8 +108,10 @@ defmodule Pumphouse.CI do
       )
 
     if change do
-      if fields[:state] in [:failed, :unreported],
-        do: History.add(project_id, "CI failed", change_id: change.id, commit: commit)
+      if fields[:state] in [:failed, :unreported] do
+        History.add(project_id, "CI failed", change_id: change.id, commit: commit)
+        Oban.insert!(ReadLog.new(%{result_id: result.id}))
+      end
 
       change = Repo.get!(Change, change.id)
       Previews.refresh(change)
@@ -88,6 +121,50 @@ defmodule Pumphouse.CI do
 
     result
   end
+
+  @doc "Adds the output of a failure, unless the commit has another result by now."
+  def failed_because(%Result{} = result, log) when is_binary(log) do
+    query =
+      from r in Result,
+        where:
+          r.id == ^result.id and r.state == ^result.state and r.updated_at == ^result.updated_at
+
+    Repo.update_all(query, set: [error: String.trim("#{headline_of(result)}\n\n#{log}")])
+    if result.change_id, do: Events.change_changed(result.project_id, result.change_id)
+    :ok
+  end
+
+  defp headline_of(%Result{error: error}), do: (error || "") |> String.split("\n\n") |> hd()
+
+  @doc "Runs CI again for the change's latest commit, for a failure that the change did not cause."
+  def rerun(%Actor{role: role, person: person}, %Change{state: :open} = change)
+      when is_developer(role) do
+    repo = Projects.repo(Repo.get!(Project, change.project_id))
+
+    with %Failure{commit: commit} <- Failure.of(change),
+         {:ok, %{id: id, attempt: attempt, completed: true}} <- GitHub.ci_run(repo, commit),
+         :ok <- GitHub.rerun(repo, id) do
+      record_seen(change, commit, id, attempt + 1, :running)
+
+      History.add(change.project_id, "Ran CI again",
+        change_id: change.id,
+        person_id: person.id,
+        commit: commit
+      )
+
+      :ok
+    else
+      nil -> {:error, "Nothing has failed that could run again."}
+      {:ok, nil} -> {:error, "GitHub no longer has this CI run."}
+      {:ok, %{completed: false}} -> {:error, "CI is already running."}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  def rerun(%Actor{role: role}, %Change{}) when is_developer(role),
+    do: {:error, "The change is closed."}
+
+  def rerun(%Actor{}, %Change{}), do: {:error, :forbidden}
 
   def result(%Change{project_id: project_id, head_commit: commit}) when is_binary(commit) do
     Repo.get_by(Result, project_id: project_id, commit: commit)

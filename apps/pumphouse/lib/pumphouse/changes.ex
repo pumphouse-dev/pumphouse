@@ -4,7 +4,18 @@ defmodule Pumphouse.Changes do
   import Pumphouse.Accounts.Actor, only: [is_developer: 1]
   alias Pumphouse.Accounts.{Actor, Person}
 
-  alias Pumphouse.Changes.{Approval, Branch, Change, ChangeFile, Checks, Comment, Gate, Gates}
+  alias Pumphouse.Changes.{
+    Approval,
+    Branch,
+    Change,
+    ChangeFile,
+    Checks,
+    Comment,
+    Failure,
+    Gate,
+    Gates
+  }
+
   alias Pumphouse.Changes.{OpenPull, Sync}
   alias Pumphouse.{Events, GitHub, History, Previews, Projects, Repo, Reviews, Runs}
   alias Pumphouse.Projects.Project
@@ -155,6 +166,35 @@ defmodule Pumphouse.Changes do
     do: {:error, "The change is closed."}
 
   def instruct(%Actor{}, %Change{}, _instruction), do: {:error, :forbidden}
+
+  @doc "Sends the failure of a commit to the agent, as an instruction from the person who decided to."
+  def send_failure(%Actor{role: role, person: person}, %Change{} = change, commit)
+      when is_developer(role) and is_binary(commit) do
+    result =
+      Repo.transact(fn ->
+        change = Repo.get!(Change, change.id)
+
+        case Failure.of(change) do
+          %Failure{commit: ^commit} = failure ->
+            History.add(change.project_id, "Sent the failure to the agent",
+              change_id: change.id,
+              person_id: person.id,
+              commit: commit
+            )
+
+            Runs.add_instruction(change, person, Failure.instruction(failure))
+            {:ok, Runs.start(change, person)}
+
+          _ ->
+            {:error, "This failure is out of date, or the agent already has it."}
+        end
+      end)
+
+    Events.change_changed(change.project_id, change.id)
+    with {:ok, _run} <- result, do: :ok
+  end
+
+  def send_failure(%Actor{}, %Change{}, _commit), do: {:error, :forbidden}
 
   @doc "Starts another run where the last one stopped, from the last pushed commit."
   def continue(%Actor{role: role, person: person}, %Change{state: :open} = change)

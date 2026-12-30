@@ -1,7 +1,7 @@
 defmodule PumphouseWeb.ChangeLive do
   use PumphouseWeb, :live_view
   alias Pumphouse.{Changes, CI, Config, Events, Projects, Runs}
-  alias Pumphouse.Changes.Collisions
+  alias Pumphouse.Changes.{Collisions, Failure}
   alias PumphouseWeb.Load
 
   def mount(params, _session, socket) do
@@ -18,6 +18,7 @@ defmodule PumphouseWeb.ChangeLive do
       project: change.project,
       runs: Runs.list(change),
       ci: CI.result(change),
+      failure: Failure.of(change),
       comments: Changes.comments(change),
       collisions: Collisions.of(change),
       page_title: "#{Change.label(change)} #{change.title}"
@@ -35,6 +36,11 @@ defmodule PumphouseWeb.ChangeLive do
     do: act(socket, &Changes.instruct(&1, &2, text), &Load.reset_form(&1, "instruct"))
 
   def handle_event("continue", _params, socket), do: act(socket, &Changes.continue/2)
+
+  def handle_event("send_failure", %{"commit" => commit}, socket) when is_binary(commit),
+    do: act(socket, &Changes.send_failure(&1, &2, commit))
+
+  def handle_event("rerun", _params, socket), do: act(socket, &CI.rerun/2)
 
   def handle_event("stop", _params, socket) do
     case Runs.active(socket.assigns.change) do
@@ -77,6 +83,7 @@ defmodule PumphouseWeb.ChangeLive do
       </section>
       <section :if={@change.pull_number || @ci || @change.preview}>
         <h2>Checks and preview</h2>
+        <.failure :if={@failure} failure={@failure} change={@change} can_act={@can_act} />
         <ul class="rows">
           <li :if={@change.pull_number}>
             <a
@@ -144,6 +151,9 @@ defmodule PumphouseWeb.ChangeLive do
         phx-click="continue"
       >Continue the run</button>
       <p :if={@run.waiting_for} class="muted" role="status">{@run.waiting_for}</p>
+      <p :if={@run.stage == :review and Runs.Run.active?(@run)} class="muted">
+        The reviewing agent sees only the code. What you send now waits for the next build run.
+      </p>
       <p :if={@run.error} class="error"><.icon name="fail" /> <.untrusted text={@run.error} /></p>
     </div>
     """

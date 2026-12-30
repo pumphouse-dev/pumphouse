@@ -14,7 +14,8 @@ defmodule Pumphouse.GitHub.Fake do
       stale: {0, nil},
       calls: [],
       users: %{"dev" => 2},
-      too_many: false
+      too_many: false,
+      log: ""
     }
 
   def reset, do: Agent.update(__MODULE__, fn _ -> new() end)
@@ -25,6 +26,9 @@ defmodule Pumphouse.GitHub.Fake do
 
   @doc "Makes the next reads of a branch answer with an old commit, as GitHub can right after a push."
   def answer_late(commit, times), do: Agent.update(__MODULE__, &%{&1 | stale: {times, commit}})
+
+  @doc "Sets the output of the jobs that failed."
+  def set_log(text), do: Agent.update(__MODULE__, &%{&1 | log: text})
 
   @doc "Makes every comparison too large to list its files."
   def too_many_files, do: Agent.update(__MODULE__, &%{&1 | too_many: true})
@@ -82,7 +86,11 @@ defmodule Pumphouse.GitHub.Fake do
     do: Agent.update(__MODULE__, &put_in(&1.repos[repo_id].pulls[branch], pull))
 
   def set_ci(repo_id, commit, run),
-    do: Agent.update(__MODULE__, &put_in(&1.repos[repo_id].ci[commit], run))
+    do:
+      Agent.update(
+        __MODULE__,
+        &put_in(&1.repos[repo_id].ci[commit], Map.put_new(run, :attempt, 1))
+      )
 
   def files(commit), do: Agent.get(__MODULE__, & &1.commits[commit].files)
 
@@ -230,6 +238,13 @@ defmodule Pumphouse.GitHub.Fake do
   @impl true
   def ci_run(%{id: id}, commit),
     do: call(:ci_run, [id, commit], &{{:ok, &1.repos[id].ci[commit]}, &1})
+
+  @impl true
+  def failure_log(%{id: id}, run_id),
+    do: call(:failure_log, [id, run_id], &{{:ok, &1.log}, &1})
+
+  @impl true
+  def rerun(%{id: id}, run_id), do: call(:rerun, [id, run_id], &{:ok, &1})
 
   @impl true
   def find_user(username) do

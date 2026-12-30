@@ -222,6 +222,21 @@ defmodule Pumphouse.Case do
     reload(change)
   end
 
+  @doc "Reports that one of the project's commands failed in CI for the change's latest commit."
+  def ci_fails(change, run_id \\ 77) do
+    change = reload(change)
+
+    result = %Protocol.CiResult{
+      commit: change.head_commit,
+      check: :failure,
+      image: :skipped,
+      publish: :skipped
+    }
+
+    :ok = Pumphouse.CI.record(change.project, change, result, run_id)
+    reload(change)
+  end
+
   @doc "Completes the change's active review. Each finding is a severity, or a severity and a path."
   def review_finishes(change, findings \\ []) do
     {run, _token} = start_run(change)

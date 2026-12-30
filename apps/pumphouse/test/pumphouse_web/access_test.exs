@@ -133,6 +133,8 @@ defmodule PumphouseWeb.AccessTest do
       {PumphouseWeb.ChangeLive, "instruct"} => {change, %{"text" => "x"}},
       {PumphouseWeb.ChangeLive, "continue"} => {change, %{}},
       {PumphouseWeb.ChangeLive, "stop"} => {change, %{}},
+      {PumphouseWeb.ChangeLive, "send_failure"} => {change, %{"commit" => commit}},
+      {PumphouseWeb.ChangeLive, "rerun"} => {change, %{}},
       {PumphouseWeb.CommentsLive, "comment"} => {change <> "/comments", %{"text" => "x"}},
       {PumphouseWeb.StageLive, "approve"} => {change <> "/intent", %{"commit" => commit}},
       {PumphouseWeb.StageLive, "reject"} =>
@@ -142,6 +144,8 @@ defmodule PumphouseWeb.AccessTest do
       {PumphouseWeb.RunLive, "stop"} => {run_page, %{}},
       # A viewer cannot even open these pages.
       {PumphouseWeb.InboxLive, "continue"} => :private,
+      {PumphouseWeb.InboxLive, "send_failure"} => :private,
+      {PumphouseWeb.InboxLive, "rerun"} => :private,
       {PumphouseWeb.InvitationsLive, "invite"} => :private,
       {PumphouseWeb.InvitationsLive, "revoke"} => :private,
       {PumphouseWeb.NewProjectLive, "validate"} => :private,

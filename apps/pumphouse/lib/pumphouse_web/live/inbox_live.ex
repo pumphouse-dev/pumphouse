@@ -1,6 +1,6 @@
 defmodule PumphouseWeb.InboxLive do
   use PumphouseWeb, :live_view
-  alias Pumphouse.{Changes, Events, Inbox}
+  alias Pumphouse.{Changes, CI, Events, Inbox}
   alias PumphouseWeb.Load
 
   def mount(_params, _session, socket) do
@@ -10,13 +10,23 @@ defmodule PumphouseWeb.InboxLive do
 
   def handle_info(:changed, socket), do: {:noreply, assign(socket, items: Inbox.list())}
 
-  def handle_event("continue", %{"id" => id}, socket) when is_binary(id) do
+  def handle_event("continue", %{"id" => id}, socket) when is_binary(id),
+    do: act(socket, id, &Changes.continue/2)
+
+  def handle_event("send_failure", %{"id" => id, "commit" => commit}, socket)
+      when is_binary(id) and is_binary(commit),
+      do: act(socket, id, &Changes.send_failure(&1, &2, commit))
+
+  def handle_event("rerun", %{"id" => id}, socket) when is_binary(id),
+    do: act(socket, id, &CI.rerun/2)
+
+  defp act(socket, id, action) do
     case Enum.find(socket.assigns.items, &(Integer.to_string(&1.change.id) == id)) do
       nil ->
         {:noreply, assign(socket, items: Inbox.list())}
 
       item ->
-        case Changes.continue(socket.assigns.actor, item.change) do
+        case action.(socket.assigns.actor, item.change) do
           :ok -> {:noreply, socket |> clear_flash() |> assign(items: Inbox.list())}
           {:error, reason} -> {:noreply, Load.refused(socket, reason)}
         end
@@ -50,6 +60,7 @@ defmodule PumphouseWeb.InboxLive do
             aria-label={"Continue the run of #{item.change.project.name} #{Change.label(item.change)}"}
           >Continue the run</button>
           <p :if={item.run && item.run.error} class="error"><.untrusted text={item.run.error} /></p>
+          <.failure :if={item.failure} failure={item.failure} change={item.change} can_act />
         </li>
       </ul>
     </.page>
