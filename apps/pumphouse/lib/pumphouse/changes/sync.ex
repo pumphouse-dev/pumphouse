@@ -14,13 +14,14 @@ defmodule Pumphouse.Changes.Sync do
   def perform(%Oban.Job{args: %{"change_id" => id}}) do
     with %Change{state: :open} = change <- Repo.get(Change, id),
          %Project{state: :active} = project <- Repo.get(Project, change.project_id) do
-      sync(change, Projects.repo(project))
+      sync(change, project)
     else
       _ -> :ok
     end
   end
 
-  defp sync(change, repo) do
+  defp sync(change, project) do
+    repo = Projects.repo(project)
     branch = Change.branch(change)
 
     with {:ok, head} when is_binary(head) <- GitHub.branch_head(repo, branch),
@@ -28,7 +29,7 @@ defmodule Pumphouse.Changes.Sync do
          {:ok, pull} <- GitHub.find_pull(repo, branch),
          :ok <- if(pull, do: Changes.pull_changed(change, pull.number, pull.state), else: :ok),
          {:ok, ci_run} <- GitHub.ci_run(repo, head) do
-      if ci_run, do: CI.seen(change, head, ci_run)
+      if ci_run, do: CI.seen(project, change, head, ci_run)
       Changes.advance(change)
     else
       {:ok, nil} -> :ok

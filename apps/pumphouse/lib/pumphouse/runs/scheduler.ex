@@ -1,7 +1,8 @@
 defmodule Pumphouse.Runs.Scheduler do
-  @moduledoc "Starts queued runs and ends runs whose runners are gone."
+  @moduledoc "Starts queued runs, ends runs whose runners are gone, and puts sites to sleep."
   use GenServer
   alias Pumphouse.{Accounts, Runs}
+  alias Pumphouse.Releases.Sleep
 
   @every 2_000
 
@@ -32,6 +33,7 @@ defmodule Pumphouse.Runs.Scheduler do
     unless paused?(), do: Runs.start_queued()
     Runs.interrupt_silent(booted_at)
     Accounts.delete_expired()
+    Sleep.tick()
     Process.send_after(self(), :tick, @every)
     {:noreply, state}
   end

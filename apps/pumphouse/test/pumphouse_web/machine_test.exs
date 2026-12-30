@@ -66,7 +66,28 @@ defmodule PumphouseWeb.MachineTest do
     assert reload(change).preview
   end
 
-  test "a report for main is recorded and changes nothing else" do
+  test "a report for a release names its commit or its number, and takes it to staging" do
+    project = project()
+    commit = Pumphouse.Releases.newest(project.id).commit
+
+    send_report = fn commit, release ->
+      body = JSON.encode!(result(commit))
+      path = "/api/projects/shop/releases/#{release}"
+      (project |> ci_token("main", commit) |> main() |> patch(path, body)).status
+    end
+
+    # The number has to belong to the commit that the token is for.
+    assert send_report.(String.duplicate("e", 40), "1") == 404
+    assert send_report.(commit, "2") == 404
+    assert send_report.(commit, String.duplicate("e", 40)) == 404
+    assert %{projects: [%{staging: nil}]} = Pumphouse.Cluster.desired()
+    assert send_report.(commit, "1") == 204
+    assert %{projects: [%{staging: %{digest: @digest}}]} = Pumphouse.Cluster.desired()
+    assert send_report.(commit, commit) == 204
+    assert Repo.aggregate(Pumphouse.Releases.Deployment, :count) == 1
+  end
+
+  test "a report for a commit on main without a release is recorded and changes nothing else" do
     project = project()
     commit = String.duplicate("e", 40)
     path = "/api/projects/shop/releases/#{commit}"
@@ -82,7 +103,11 @@ defmodule PumphouseWeb.MachineTest do
             |> patch(path, JSON.encode!(result(commit)))).status == 204
 
     assert %Result{state: :passed, change_id: nil} = Repo.one(Result)
-    assert %{projects: [%{previews: []}]} = Pumphouse.Cluster.desired()
+
+    assert %{projects: [%{previews: [], staging: nil, production: nil}]} =
+             Pumphouse.Cluster.desired()
+
+    assert [%{number: 1, state: :building}] = Pumphouse.Releases.list(project)
   end
 
   test "a pull request from a fork is ignored" do
@@ -135,7 +160,13 @@ defmodule PumphouseWeb.MachineTest do
              token |> internal(:get, "/api/cluster-state") |> json_response(200)
 
     assert id == run.id
-    report = %{projects: [], previews: [], runs: [%{id: id, sandbox: "ready", runner: "missing"}]}
+
+    report = %{
+      projects: [],
+      previews: [],
+      sites: [],
+      runs: [%{id: id, sandbox: "ready", runner: "missing"}]
+    }
 
     assert %{"tokens" => [%{"run" => ^id}]} =
              token |> internal(:patch, "/api/cluster-state", report) |> json_response(200)
@@ -183,10 +214,13 @@ defmodule PumphouseWeb.MachineTest do
 
     assert %{"active_runs" => 0} =
              owner
-             |> internal(:patch, "/api/installation", %{runs: "stopped"})
+             |> internal(:patch, "/api/installation", %{state: "going_offline"})
              |> json_response(200)
 
     assert Runs.latest(change).state == :interrupted
+    assert [%{state: :building}] = Pumphouse.Releases.list(project)
+    assert internal(owner, :patch, "/api/installation", %{state: "coming_back"}).status == 200
+    assert [%{state: :failed}] = Pumphouse.Releases.list(project)
     :persistent_term.put({Pumphouse.Runs.Scheduler, :paused}, false)
 
     assert internal(owner, :delete, "/api/projects/shop", %{confirm: "nope"}).status == 422

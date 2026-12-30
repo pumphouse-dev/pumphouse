@@ -50,6 +50,11 @@ defmodule Pumphouse.Config do
   def preview_host(%__MODULE__{domain: domain}, project, change),
     do: "#{project}--#{change}.#{domain}"
 
+  def site_host(%__MODULE__{domain: domain}, project, :production), do: "#{project}.#{domain}"
+
+  def site_host(%__MODULE__{domain: domain}, project, :staging),
+    do: "#{project}--staging.#{domain}"
+
   @doc "The one version of the shared CI workflow whose results count."
   def workflow_ref(%__MODULE__{organization: organization, accepted_workflow: version}) do
     "#{organization}/pumphouse/.github/workflows/project-ci.yml@#{version}"

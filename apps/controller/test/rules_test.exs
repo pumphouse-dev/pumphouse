@@ -14,20 +14,31 @@ defmodule Controller.RulesTest do
       repo_id: 7,
       deleting: false,
       size: :small,
+      replicas: 1,
       previews: [],
       closed: []
     }
 
-    preview = %ClusterState.Preview{change: "0001", digest: @digest, health_path: "/"}
+    preview = %ClusterState.Preview{
+      change: "0001",
+      digest: @digest,
+      health_path: "/",
+      asleep: false
+    }
+
+    site = %ClusterState.Site{deployment: 1, digest: @digest, health_path: "/", asleep: false}
     run = %ClusterState.Run{id: 1, project: "shop", change: "0001", sandbox: true}
 
     %{
       config: config,
       sandbox: Run.sandbox(run, config),
       deployment: hd(Project.preview(project, preview, config)),
+      production: hd(Project.site(project, :production, site, config)),
       objects:
         Project.objects(project, :small) ++
           Project.preview(project, preview, config) ++
+          Project.site(project, :staging, site, config) ++
+          Project.site(project, :production, site, config) ++
           Run.rules(run) ++
           [Run.sandbox(run, config), Run.runner(run, "10.0.0.1", "token", config)]
     }
@@ -44,13 +55,24 @@ defmodule Controller.RulesTest do
         repo_id: 7,
         deleting: false,
         size: :extra_large,
+        replicas: 5,
         previews: [],
         closed: []
       }
 
-      preview = %ClusterState.Preview{change: "0001", digest: @digest, health_path: "/"}
+      preview = %ClusterState.Preview{
+        change: "0001",
+        digest: @digest,
+        health_path: "/",
+        asleep: false
+      }
 
-      for object <- Project.objects(project, :small) ++ Project.preview(project, preview, config),
+      site = %ClusterState.Site{deployment: 1, digest: @digest, health_path: "/", asleep: true}
+
+      for object <-
+            Project.objects(project, :small) ++
+              Project.preview(project, preview, config) ++
+              Project.site(project, :production, site, config),
           do: assert(Rules.check(object, config) == :ok)
     end
   end
@@ -58,6 +80,7 @@ defmodule Controller.RulesTest do
   test "requests outside the templates are refused", %{
     sandbox: sandbox,
     deployment: deployment,
+    production: production,
     config: config
   } do
     pod = [:spec, :template, :spec]
@@ -82,6 +105,12 @@ defmodule Controller.RulesTest do
       }),
       put_in(deployment.metadata.namespace, "edge"),
       put_in(deployment.metadata.namespace, "p-other-preview"),
+      # A preview's image is not a release, and a release's image is not a preview.
+      put_in(deployment.metadata, production.metadata),
+      put_in(production.metadata, deployment.metadata),
+      put_in(production.metadata.namespace, "p-other-production"),
+      put_in(production.metadata.name, "preview-0001"),
+      put_in(deployment.metadata.name, "web"),
       put_in(deployment, pod ++ [:runtimeClassName], "runc"),
       %{kind: "Namespace", metadata: %{name: "app"}},
       %{kind: "Secret", metadata: %{name: "project", namespace: "p-shop-preview"}},

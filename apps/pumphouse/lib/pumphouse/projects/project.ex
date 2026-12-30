@@ -9,6 +9,7 @@ defmodule Pumphouse.Projects.Project do
     field :github_repo_id, :integer
     field :workflow_version, :string
     field :next_change, :integer, default: 1
+    field :next_release, :integer, default: 1
     field :cluster_ready, :boolean, default: false
     field :cluster_removed, :boolean, default: false
     field :error, :string

@@ -8,7 +8,7 @@ defmodule Pumphouse.Changes.Merge do
   use Pumphouse.Job
   import Ecto.Query
   alias Pumphouse.Changes.{Approval, Branch, Change, Checks, Failure, Gate, Gates}
-  alias Pumphouse.{Changes, Events, GitHub, History, Previews, Projects, Repo, Runs}
+  alias Pumphouse.{Changes, Events, GitHub, History, Previews, Projects, Releases, Repo, Runs}
   alias Pumphouse.Projects.Project
   alias Pumphouse.Runs.Run
 
@@ -165,6 +165,8 @@ defmodule Pumphouse.Changes.Merge do
           )
 
           Previews.refresh(Repo.get!(Change, change.id))
+          project = Repo.get!(Project, change.project_id)
+          Releases.create(project, commit, change.health_path || "/", change)
           wake(change.project_id)
         end
 

@@ -5,7 +5,7 @@ defmodule Pumphouse.SimultaneousTest do
   import Pumphouse.Case
   alias Ecto.Adapters.SQL.Sandbox
   alias Pumphouse.Accounts.Person
-  alias Pumphouse.{Changes, GitHub, History, Repo, Runs}
+  alias Pumphouse.{Changes, GitHub, History, Releases, Repo, Runs}
   alias Pumphouse.Projects.Project
   alias Pumphouse.Runs.Run
 
@@ -141,6 +141,34 @@ defmodule Pumphouse.SimultaneousTest do
       assert reload(change).state == :merged
       assert history(change, "Merged the change") == 1
       assert history(change, "GitHub refused the merge") == 0
+    end)
+  end
+
+  test "of the people who approve a release, or go back from it, the first counts" do
+    {project, release, people} =
+      unboxed(fn ->
+        project = live_project()
+        merge_change(project, %{"a.py" => "1"})
+        {project, reaches_staging(project), [actor(), actor(:developer)]}
+      end)
+
+    first_counts = fn act ->
+      results = together(for n <- 1..6, do: fn -> act.(Enum.at(people, rem(n, 2))) end)
+      assert Enum.count(results, &(&1 == :ok)) == 1
+      assert Enum.count(results, &match?({:error, _}, &1)) == 5
+    end
+
+    first_counts.(&Releases.approve(&1, release, "0001"))
+
+    unboxed(fn ->
+      assert [%{cause: :approval}, _first] = Releases.deployments(project, :production)
+      site_is(project, :production, :healthy)
+    end)
+
+    first_counts.(&Releases.rollback(&1, project, 1))
+
+    unboxed(fn ->
+      assert [%{cause: :rollback}, _, _] = Releases.deployments(project, :production)
     end)
   end
 

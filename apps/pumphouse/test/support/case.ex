@@ -129,7 +129,7 @@ defmodule Pumphouse.Case do
   def report(fields) do
     data =
       Map.merge(
-        %{"projects" => [], "previews" => [], "runs" => []},
+        %{"projects" => [], "previews" => [], "sites" => [], "runs" => []},
         Map.new(fields, fn {k, v} -> {Atom.to_string(k), Enum.map(v, &string_keys/1)} end)
       )
 
@@ -299,7 +299,7 @@ defmodule Pumphouse.Case do
   @doc "Takes a change up to the given stage, with everything before it approved."
   def change_at(project, stage) do
     change = change(project)
-    path = "changes/0001"
+    path = "changes/#{Pumphouse.Changes.Change.label(change)}"
 
     Enum.reduce_while([:intent, :spec, :build], change, fn
       ^stage, change ->
@@ -314,6 +314,89 @@ defmodule Pumphouse.Case do
         {:ok, :approved} = Changes.approve(actor(), change, done, change.head_commit)
         {:cont, reload(change)}
     end)
+  end
+
+  @doc "Takes a new change all the way into main."
+  def merge_change(project, files) do
+    change = change(project, "Edit " <> Enum.join(Map.keys(files), ", "))
+    path = "changes/#{Pumphouse.Changes.Change.label(change)}"
+
+    change =
+      Enum.reduce([:intent, :spec, :build], change, fn stage, change ->
+        text = "# #{stage}\n\n## Files\n\n- `#{files |> Map.keys() |> hd()}`\n"
+        change = agent_finishes(change, %{"#{path}/#{stage}.md" => text})
+        {:ok, :approved} = Changes.approve(actor(), change, stage, change.head_commit)
+        reload(change)
+      end)
+
+    change = agent_finishes(change, files)
+    run_jobs()
+    change |> ci_passes() |> review_finishes() |> approve_all()
+    run_jobs()
+    change = reload(change)
+    :merged = change.state
+    change
+  end
+
+  @doc "The image that CI publishes for a commit in these tests."
+  def digest(commit),
+    do: "sha256:" <> Base.encode16(:crypto.hash(:sha256, commit), case: :lower)
+
+  @doc "Reports how CI ended for a release's commit, or for any other commit on main."
+  def main_ends(project, commit, check \\ :success, run_id \\ 90) do
+    other = if check == :success, do: :success, else: :skipped
+
+    result = %Protocol.CiResult{
+      commit: commit,
+      check: check,
+      image: other,
+      publish: other,
+      digest: if(check == :success, do: digest(commit))
+    }
+
+    :ok = Pumphouse.CI.record(project, nil, result, run_id)
+  end
+
+  @doc "Reports how a site's current deployment is doing, as the controller would."
+  def site_is(project, kind, state, error \\ nil) do
+    %{deployment_id: id} = Pumphouse.Releases.environment(project, kind)
+
+    report(
+      sites: [
+        %{
+          project: project.name,
+          environment: Atom.to_string(kind),
+          deployment: id,
+          state: Atom.to_string(state),
+          error: error
+        }
+      ]
+    )
+  end
+
+  @doc "Takes the project's newest release to staging, where it is healthy."
+  def reaches_staging(project) do
+    main_ends(project, Pumphouse.Releases.newest(project.id).commit)
+    site_is(project, :staging, :healthy)
+    Pumphouse.Releases.newest(project.id)
+  end
+
+  @doc "A project whose first release is live."
+  def live_project(name \\ "shop") do
+    project = project(name)
+    reaches_staging(project)
+    site_is(project, :production, :healthy)
+    :live = Pumphouse.Releases.newest(project.id).state
+    project
+  end
+
+  @doc "Approves the newest release, and reports that production is healthy with it."
+  def goes_live(project) do
+    release = Pumphouse.Releases.newest(project.id)
+    list = release |> Pumphouse.Releases.change_list() |> Pumphouse.Releases.label()
+    :ok = Pumphouse.Releases.approve(actor(), release, list)
+    site_is(project, :production, :healthy)
+    Repo.reload!(release)
   end
 
   def json(token),

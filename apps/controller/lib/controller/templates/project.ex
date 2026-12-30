@@ -1,8 +1,8 @@
 defmodule Controller.Templates.Project do
-  @moduledoc "A project's namespaces with their quotas and network rules, and its previews."
+  @moduledoc "A project's namespaces with their quotas and network rules, and its sites."
   alias Controller.Config
   alias Controller.Templates.Pod
-  alias Protocol.ClusterState.{Preview, Project}
+  alias Protocol.ClusterState.{Preview, Project, Site}
   alias Protocol.SiteSize
 
   @environments [:preview, :staging, :production]
@@ -38,7 +38,7 @@ defmodule Controller.Templates.Project do
           apiVersion: "v1",
           kind: "ResourceQuota",
           metadata: metadata,
-          spec: %{hard: quota(environment, quota_size)}
+          spec: %{hard: quota(environment, quota_size, project.replicas)}
         },
         # The rule selects every pod, so anything it does not list is refused.
         %{
@@ -66,8 +66,14 @@ defmodule Controller.Templates.Project do
     end)
   end
 
-  defp quota(environment, size) do
-    pods = if environment == :preview, do: 20, else: 2
+  # A new version of a site needs room for one pod next to the ones that it replaces.
+  defp quota(environment, size, replicas) do
+    pods =
+      case environment do
+        :preview -> 20
+        :staging -> 2
+        :production -> replicas + 1
+      end
 
     %{
       "pods" => "#{pods}",
@@ -81,13 +87,40 @@ defmodule Controller.Templates.Project do
 
   def preview_name(change) when is_binary(change), do: "preview-" <> change
 
-  def preview(%Project{name: project, size: size}, %Preview{} = preview, %Config{} = config) do
+  @doc "The one name that staging and production use for their objects."
+  def site_name, do: "web"
+
+  def preview(%Project{name: project} = settings, %Preview{} = preview, %Config{} = config) do
     metadata = %{
       name: preview_name(preview.change),
       namespace: namespace(project, :preview),
       labels: Map.merge(@labels, %{"project" => project, "change" => preview.change})
     }
 
+    image = "#{Config.registry_host(config)}/p-#{project}-previews/web@#{preview.digest}"
+    website(metadata, image, preview, if(preview.asleep, do: 0, else: 1), settings.size, config)
+  end
+
+  def site(%Project{name: project} = settings, kind, %Site{} = site, %Config{} = config)
+      when kind in [:staging, :production] do
+    labels = %{"project" => project, "deployment" => "#{site.deployment}"}
+
+    metadata = %{
+      name: site_name(),
+      namespace: namespace(project, kind),
+      labels: Map.merge(@labels, labels)
+    }
+
+    image = "#{Config.registry_host(config)}/p-#{project}-releases/web@#{site.digest}"
+    website(metadata, image, site, replicas(settings, kind, site), settings.size, config)
+  end
+
+  @doc "How many pods a site should have."
+  def replicas(%Project{}, _kind, %Site{asleep: true}), do: 0
+  def replicas(%Project{replicas: replicas}, :production, %Site{}), do: replicas
+  def replicas(%Project{}, :staging, %Site{}), do: 1
+
+  defp website(metadata, image, %{health_path: health_path}, replicas, size, config) do
     selector = %{"app" => metadata.name}
 
     resources =
@@ -95,11 +128,11 @@ defmodule Controller.Templates.Project do
 
     container = %{
       name: "web",
-      image: "#{Config.registry_host(config)}/p-#{project}-previews/web@#{preview.digest}",
+      image: image,
       ports: [%{containerPort: 8080}],
       env: [%{name: "PORT", value: "8080"} | Pod.proxy_variables(config)],
       readinessProbe: %{
-        httpGet: %{path: preview.health_path, port: 8080},
+        httpGet: %{path: health_path, port: 8080},
         periodSeconds: 5,
         timeoutSeconds: 5
       }
@@ -111,7 +144,7 @@ defmodule Controller.Templates.Project do
         kind: "Deployment",
         metadata: metadata,
         spec: %{
-          replicas: 1,
+          replicas: replicas,
           revisionHistoryLimit: 0,
           # A pod can wait minutes for a new node before it can start.
           progressDeadlineSeconds: 900,

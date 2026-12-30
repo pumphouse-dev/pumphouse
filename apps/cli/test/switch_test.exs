@@ -70,6 +70,41 @@ defmodule Cli.SwitchTest do
     assert Fake.get(fake).replicas["controller"] == 1
   end
 
+  test "whatever had not finished is given up before the controller starts, but only after an offline period" do
+    {fake, world} = Fake.world(setting: "offline", replicas: %{})
+    assert Switch.online(world, false) == :ok
+    log = Fake.log(fake)
+
+    assert index(log, &(&1 == :came_back)) <
+             index(
+               log,
+               ran("kubectl scale deployment --all --namespace=controller --replicas=1")
+             )
+
+    {fake, world} = Fake.world(setting: "online")
+    assert Switch.online(world, false) == :ok
+    refute :came_back in Fake.log(fake)
+  end
+
+  test "an unhealthy production site is named and keeps the page up, and FORCE=1 removes it" do
+    projects = %{"shop" => :active, "blog" => :active}
+    fields = [setting: "offline", projects: projects, unhealthy: %{"shop" => [:production]}]
+    {fake, world} = Fake.world(fields)
+    assert {:error, reason} = Switch.online(world, false)
+    assert reason =~ "not healthy: shop." and reason =~ "FORCE=1"
+    assert Fake.get(fake).setting == "offline"
+    assert Switch.online(world, true) == :ok
+    assert Fake.get(fake).setting == "online"
+  end
+
+  test "an unhealthy staging site is named and holds nothing up" do
+    fields = [projects: %{"shop" => :active}, unhealthy: %{"shop" => [:staging]}]
+    {fake, world} = Fake.world([setting: "offline"] ++ fields)
+    assert Switch.online(world, false) == :ok
+    assert Fake.said(fake) =~ "The staging site of shop is not healthy yet."
+    assert Fake.get(fake).setting == "online"
+  end
+
   test "without a cluster, only FORCE=1 removes the page" do
     {fake, world} = Fake.world(setting: "offline", cluster: false)
     assert {:error, _} = Switch.online(world, false)

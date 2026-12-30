@@ -90,7 +90,7 @@ end
 
 defmodule PumphouseWeb.ProjectLive do
   use PumphouseWeb, :live_view
-  alias Pumphouse.{Changes, Events, Projects}
+  alias Pumphouse.{Changes, Config, Events, Projects, Releases}
   alias Pumphouse.Changes.Collisions
   alias PumphouseWeb.Load
 
@@ -111,6 +111,9 @@ defmodule PumphouseWeb.ProjectLive do
           project: project,
           changes: Changes.list(project),
           collisions: Collisions.in_project(project),
+          sites:
+            for(kind <- [:production, :staging], do: {kind, Releases.environment(project, kind)}),
+          release: Releases.newest(project.id),
           spent: Projects.spent_this_month(project),
           limits: Projects.limits(project)
         )
@@ -137,6 +140,7 @@ defmodule PumphouseWeb.ProjectLive do
       </p>
       <nav class="tabs" aria-label="Project">
         <.link navigate={~p"/projects/#{@project.name}/changes"}>Changes</.link>
+        <.link navigate={~p"/projects/#{@project.name}/releases"}>Releases</.link>
         <.link navigate={~p"/projects/#{@project.name}/history"}>History</.link>
         <a
           :if={@project.state == :active}
@@ -159,6 +163,28 @@ defmodule PumphouseWeb.ProjectLive do
         />
         <.public_notice />
       </section>
+      <h2>Sites</h2>
+      <ul class="rows">
+        <li :for={{kind, site} <- @sites}>
+          <.link navigate={~p"/projects/#{@project.name}/environments/#{kind}"}>
+            <span class="grow">{environment_name(kind)}</span>
+          </.link>
+          <span :if={site && site.deployment} class="muted">Release {site.deployment.release.number}</span>
+          <.site_badge site={site} />
+          <a
+            :if={site && site.digest && not site.asleep}
+            href={"https://" <> Config.site_host(Config.get(), @project.name, kind)}
+            rel="noopener noreferrer"
+            target="_blank"
+          >Open {kind}</a>
+        </li>
+        <li :if={@release && @release.state in [:building, :waiting, :failed]}>
+          <.link navigate={~p"/projects/#{@project.name}/releases/#{@release.number}"}>
+            <span class="grow">Newest release: {@release.number}</span>
+          </.link>
+          <.release_badge release={@release} />
+        </li>
+      </ul>
       <h2>Changes</h2>
       <.change_list changes={@changes} collisions={@collisions} project={@project} />
     </.page>
@@ -259,6 +285,11 @@ defmodule PumphouseWeb.HistoryLive do
               :if={entry.change}
               navigate={~p"/projects/#{@project.name}/changes/#{Change.label(entry.change)}"}
             ><code>{Change.label(entry.change)}</code></.link>
+            <.link
+              :if={entry.release}
+              navigate={~p"/projects/#{@project.name}/releases/#{entry.release.number}"}
+              aria-label={"Open release #{entry.release.number}"}
+            >Open</.link>
             <span :if={entry.detail} class="detail"><.untrusted text={entry.detail} /></span>
           </span>
           <code :if={entry.commit} class="muted">{String.slice(entry.commit, 0, 7)}</code>
@@ -353,6 +384,20 @@ defmodule PumphouseWeb.SettingsLive do
           </select>
           <p id="site-size-help" class="muted">
             A larger site costs more for as long as it is awake. Changing the size restarts the project's sites.
+          </p>
+          <label for="replicas">Copies of the site in production</label>
+          <input
+            id="replicas"
+            name="replicas"
+            type="number"
+            min="1"
+            max="5"
+            value={@limits.replicas}
+            aria-describedby="replicas-help"
+            required
+          />
+          <p id="replicas-help" class="muted">
+            Each copy costs as much as one site that never sleeps. Previews and staging always have one.
           </p>
           <button class="button primary" type="submit" phx-disable-with="Saving">Save limits</button>
         </form>

@@ -17,16 +17,9 @@ defmodule Controller.Templates.Routes do
   end
 
   def caddy(%ClusterState{projects: projects}, %Config{domain: domain}) do
-    previews =
-      for project <- projects, not project.deleting, preview <- project.previews do
-        route(
-          "#{project.name}--#{preview.change}.#{domain}",
-          "#{Project.preview_name(preview.change)}.#{Project.namespace(project.name, :preview)}.svc.cluster.local:80",
-          %{headers: %{request: %{delete: @worker_headers}}}
-        )
-      end
+    sites = for project <- projects, not project.deleting, do: sites(project, domain)
 
-    # Every new preview replaces this table, which would otherwise close everyone's open pages.
+    # Every new site replaces this table, which would otherwise close everyone's open pages.
     app =
       route("app." <> domain, "app.app.svc.cluster.local:4000", %{stream_close_delay: "8h"})
 
@@ -38,7 +31,8 @@ defmodule Controller.Templates.Routes do
             main: %{
               listen: [":8080"],
               automatic_https: %{disable: true},
-              routes: [app | previews] ++ [%{handle: [page(404, "There is no site here.")]}],
+              routes:
+                [app | List.flatten(sites)] ++ [%{handle: [page(404, "There is no site here.")]}],
               errors: %{
                 routes: [%{handle: [page(502, "This site is starting or is not healthy.")]}]
               }
@@ -47,6 +41,45 @@ defmodule Controller.Templates.Routes do
         }
       }
     }
+  end
+
+  defp sites(project, domain) do
+    own = "https://app.#{domain}/projects/#{project.name}"
+
+    previews =
+      for preview <- project.previews do
+        site(
+          preview,
+          "#{project.name}--#{preview.change}.#{domain}",
+          "#{Project.preview_name(preview.change)}.#{Project.namespace(project.name, :preview)}",
+          "#{own}/changes/#{preview.change}/preview"
+        )
+      end
+
+    others =
+      for {kind, site, host} <- [
+            {:staging, project.staging, "#{project.name}--staging.#{domain}"},
+            {:production, project.production, "#{project.name}.#{domain}"}
+          ],
+          site != nil do
+        service = "#{Project.site_name()}.#{Project.namespace(project.name, kind)}"
+        site(site, host, service, "#{own}/environments/#{kind}")
+      end
+
+    previews ++ others
+  end
+
+  # The router answers for a site that is asleep, so a visit never reaches the cluster or wakes it.
+  defp site(%{asleep: true}, host, _service, page) do
+    text =
+      ~s(This site is asleep. <a style="color:inherit" href="#{page}">Wake it in Pumphouse</a>)
+
+    %{match: [%{host: [host]}], handle: [page(503, text)], terminal: true}
+  end
+
+  defp site(%{asleep: false}, host, service, _page) do
+    options = %{headers: %{request: %{delete: @worker_headers}}}
+    route(host, service <> ".svc.cluster.local:80", options)
   end
 
   defp route(host, address, options) do

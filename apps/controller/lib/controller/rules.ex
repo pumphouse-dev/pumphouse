@@ -4,6 +4,7 @@ defmodule Controller.Rules do
   a namespace that kind belongs in, and a pod must be sandboxed and hold no credentials.
   """
   alias Controller.Config
+  alias Controller.Templates.Project
 
   @project ~r/\Ap-[a-z][a-z0-9-]{2,39}-(preview|staging|production)\z/
   @run ~r/\Arun-[0-9]+-(sandbox|runner|in|out)\z/
@@ -36,7 +37,11 @@ defmodule Controller.Rules do
           namespace =~ @project and name == "project"
 
         {kind, "p-" <> _} when kind in ["Deployment", "Service"] ->
-          namespace =~ @project and name =~ @preview
+          namespace =~ @project and
+            if(String.ends_with?(namespace, "-preview"),
+              do: name =~ @preview,
+              else: name == Project.site_name()
+            )
 
         _ ->
           false
@@ -51,7 +56,8 @@ defmodule Controller.Rules do
 
   defp contents(%{kind: "Deployment", metadata: %{namespace: namespace}, spec: spec}, config) do
     project = namespace |> String.replace_prefix("p-", "") |> String.replace(~r/-[a-z]+\z/, "")
-    prefix = "#{Config.registry_host(config)}/p-#{project}-previews/web@sha256:"
+    images = if String.ends_with?(namespace, "-preview"), do: "previews", else: "releases"
+    prefix = "#{Config.registry_host(config)}/p-#{project}-#{images}/web@sha256:"
     [%{image: image}] = spec.template.spec.containers
 
     if String.starts_with?(image, prefix),

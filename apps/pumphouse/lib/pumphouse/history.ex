@@ -10,6 +10,7 @@ defmodule Pumphouse.History do
     field :detail, :string
     belongs_to :project, Pumphouse.Projects.Project
     belongs_to :change, Pumphouse.Changes.Change
+    belongs_to :release, Pumphouse.Releases.Release
     belongs_to :person, Pumphouse.Accounts.Person
     timestamps(updated_at: false)
   end
@@ -23,7 +24,7 @@ defmodule Pumphouse.History do
       where: h.project_id == ^project_id,
       order_by: [desc: h.id],
       limit: 500,
-      preload: [:person, :change]
+      preload: [:person, :change, :release]
     )
     |> Repo.all()
   end

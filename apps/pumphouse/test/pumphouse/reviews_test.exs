@@ -217,7 +217,7 @@ defmodule Pumphouse.ReviewsTest do
   test "a review counts toward the limits on spending and active runs" do
     project = project()
     change = change_with_pull(project)
-    limits = %{monthly_microdollars: 0, active_runs: 1, site_size: :small}
+    limits = %{monthly_microdollars: 0, active_runs: 1, site_size: :small, replicas: 1}
     :ok = Projects.set_limits(actor(), project, limits)
     Runs.start_queued()
     assert %{stage: :review, state: :over_budget} = Runs.latest(change)

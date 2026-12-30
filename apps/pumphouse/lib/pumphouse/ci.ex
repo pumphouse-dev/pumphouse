@@ -5,7 +5,7 @@ defmodule Pumphouse.CI do
   alias Pumphouse.Accounts.Actor
   alias Pumphouse.Changes.{Change, Failure}
   alias Pumphouse.CI.{ReadLog, Result}
-  alias Pumphouse.{Changes, Config, Events, GitHub, History, Previews, Projects, Repo}
+  alias Pumphouse.{Changes, Config, Events, GitHub, History, Previews, Projects, Releases, Repo}
   alias Pumphouse.Projects.Project
   alias Protocol.CiResult
 
@@ -29,7 +29,7 @@ defmodule Pumphouse.CI do
 
   def authorize(_claims, %Project{}, _branch, _commit), do: {:error, "the project has no repo"}
 
-  @doc "Records a result. Only a result for a change is acted on until projects have releases."
+  @doc "Records a result, and goes on with the change or the release that it belongs to. A result from `main` has no change."
   def record(%Project{} = project, change, %CiResult{} = result, run_id)
       when is_integer(run_id) do
     fields = [
@@ -44,9 +44,11 @@ defmodule Pumphouse.CI do
     ]
 
     {:ok, _} = Repo.transact(fn -> {:ok, store(project.id, change, result.commit, fields)} end)
-    if change, do: Events.change_changed(project.id, change.id)
-    :ok
+    changed(project.id, change)
   end
+
+  defp changed(project_id, nil), do: Events.project_changed(project_id)
+  defp changed(project_id, %Change{id: id}), do: Events.change_changed(project_id, id)
 
   defp headline(%CiResult{} = result) do
     cond do
@@ -58,8 +60,10 @@ defmodule Pumphouse.CI do
   end
 
   @doc "Notes what GitHub says about a CI run. A run that ends without reporting counts as failed."
-  def seen(%Change{} = change, commit, %{id: run_id, attempt: attempt, completed: completed}) do
-    case Repo.get_by(Result, project_id: change.project_id, commit: commit) do
+  def seen(%Project{id: project_id}, change, commit, %{} = run) do
+    %{id: run_id, attempt: attempt, completed: completed} = run
+
+    case Repo.get_by(Result, project_id: project_id, commit: commit) do
       # Right after a rerun was asked for, GitHub can still describe the attempt before it.
       %Result{github_run_id: ^run_id, attempt: expected}
       when is_integer(expected) and attempt < expected ->
@@ -73,32 +77,32 @@ defmodule Pumphouse.CI do
         :ok
 
       _ ->
-        record_seen(
-          change,
-          commit,
-          run_id,
-          attempt,
-          if(completed, do: :unreported, else: :running)
-        )
+        state = if completed, do: :unreported, else: :running
+        record_seen(project_id, change, commit, run, state)
     end
   end
 
-  defp record_seen(change, commit, run_id, attempt, state) do
+  defp record_seen(project_id, change, commit, run, state) do
     {:ok, _} =
-      Repo.transact(fn ->
-        {:ok,
-         store(change.project_id, change, commit,
-           state: state,
-           error: if(state == :unreported, do: "CI ended without reporting a result."),
-           github_run_id: run_id,
-           attempt: attempt,
-           change_id: change.id
-         )}
-      end)
+      Repo.transact(fn -> {:ok, store_seen(project_id, change, commit, run, state)} end)
 
-    Events.change_changed(change.project_id, change.id)
-    :ok
+    changed(project_id, change)
   end
+
+  defp store_seen(project_id, change, commit, %{id: run_id, attempt: attempt}, state) do
+    store(project_id, change, commit,
+      state: state,
+      error: if(state == :unreported, do: "CI ended without reporting a result."),
+      github_run_id: run_id,
+      attempt: attempt,
+      change_id: change && change.id
+    )
+  end
+
+  @doc "Notes that CI is building a release's commit again. `Pumphouse.Releases` calls this in its own transaction."
+  def record_running(project_id, commit, %{id: _, attempt: _} = run)
+      when is_integer(project_id) and is_binary(commit),
+      do: store_seen(project_id, nil, commit, run, :running)
 
   defp store(project_id, change, commit, fields) do
     result =
@@ -117,6 +121,13 @@ defmodule Pumphouse.CI do
       Previews.refresh(change)
       if fields[:digest], do: Previews.published_late(change)
       Changes.advance(change)
+    else
+      result = Repo.get!(Result, result.id)
+
+      if result.state in [:failed, :unreported] and Releases.awaited?(project_id, commit),
+        do: Oban.insert!(ReadLog.new(%{result_id: result.id}))
+
+      Releases.ci_finished(result)
     end
 
     result
@@ -130,8 +141,7 @@ defmodule Pumphouse.CI do
           r.id == ^result.id and r.state == ^result.state and r.updated_at == ^result.updated_at
 
     Repo.update_all(query, set: [error: String.trim("#{headline_of(result)}\n\n#{log}")])
-    if result.change_id, do: Events.change_changed(result.project_id, result.change_id)
-    :ok
+    changed(result.project_id, result.change_id && Repo.get!(Change, result.change_id))
   end
 
   defp headline_of(%Result{error: error}), do: (error || "") |> String.split("\n\n") |> hd()
@@ -144,7 +154,7 @@ defmodule Pumphouse.CI do
     with %Failure{commit: commit} <- Failure.of(change),
          {:ok, %{id: id, attempt: attempt, completed: true}} <- GitHub.ci_run(repo, commit),
          :ok <- GitHub.rerun(repo, id) do
-      record_seen(change, commit, id, attempt + 1, :running)
+      record_seen(change.project_id, change, commit, %{id: id, attempt: attempt + 1}, :running)
 
       History.add(change.project_id, "Ran CI again",
         change_id: change.id,

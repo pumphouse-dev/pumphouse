@@ -2,6 +2,7 @@ defmodule Pumphouse.Inbox do
   @moduledoc "Everything that waits for a person, across all projects."
   import Ecto.Query
   alias Pumphouse.Changes.{Change, Failure}
+  alias Pumphouse.Releases.{Deployment, Release}
   alias Pumphouse.Repo
   alias Pumphouse.Runs.Run
 
@@ -40,6 +41,30 @@ defmodule Pumphouse.Inbox do
     end)
     |> Enum.sort_by(fn {run, item} -> {since(run), item.change.id} end)
     |> Enum.map(&elem(&1, 1))
+  end
+
+  @doc """
+  The releases that wait, one for each project at most. One that waits for its approval is left out
+  while anything is being deployed to production, because nobody can approve it until that ends.
+  """
+  def releases do
+    newest = from r in Release, group_by: r.project_id, select: max(r.id)
+
+    deploying =
+      from d in Deployment,
+        where: d.kind == :production and d.state == :running,
+        select: d.project_id
+
+    Repo.all(
+      from r in Release,
+        join: p in assoc(r, :project),
+        where: r.id in subquery(newest) and p.state != :deleting,
+        where:
+          r.state == :failed or
+            (r.state == :waiting and r.project_id not in subquery(deploying)),
+        order_by: r.id,
+        preload: [project: p]
+    )
   end
 
   defp latest_runs do

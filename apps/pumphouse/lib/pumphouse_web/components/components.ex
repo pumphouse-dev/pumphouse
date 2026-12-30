@@ -124,12 +124,124 @@ defmodule PumphouseWeb.Components do
 
   def preview_badge(assigns) do
     ~H"""
-    <.badge :if={@preview.state == :pending} tone={:busy}>Preview deploying</.badge>
-    <.badge :if={@preview.state == :healthy} tone={:muted}>Preview live</.badge>
-    <.badge :if={@preview.state == :failed} tone={:bad}>Preview failed</.badge>
+    <.badge :if={@preview.asleep} tone={:muted}>Preview asleep</.badge>
+    <.badge :if={@preview.state == :pending and not @preview.asleep} tone={:busy}>
+      Preview deploying
+    </.badge>
+    <.badge :if={@preview.state == :healthy and not @preview.asleep} tone={:muted}>
+      Preview live
+    </.badge>
+    <.badge :if={@preview.state == :failed and not @preview.asleep} tone={:bad}>
+      Preview failed
+    </.badge>
     <.badge :if={@preview.state in [:removing, :removed]} tone={:muted}>Preview removed</.badge>
     """
   end
+
+  attr :release, :map, required: true
+
+  def release_badge(assigns) do
+    ~H"""
+    <.badge :if={@release.state == :building} tone={:busy}>
+      {if @release.digest, do: "Being deployed to staging", else: "Building"}
+    </.badge>
+    <.badge :if={@release.state == :waiting} tone={:action}>Waiting</.badge>
+    <.badge :if={@release.state == :live} tone={:muted}>Live</.badge>
+    <.badge :if={@release.state == :retired} tone={:muted}>Retired</.badge>
+    <.badge :if={@release.state == :failed} tone={:bad}>Failed</.badge>
+    """
+  end
+
+  attr :site, :any, required: true, doc: "A staging or production environment, or nil"
+
+  def site_badge(assigns) do
+    ~H"""
+    <.badge :if={@site == nil or @site.digest == nil} tone={:muted}>Not deployed</.badge>
+    <%= if @site && @site.digest do %>
+      <.badge :if={@site.asleep} tone={:muted}>Asleep</.badge>
+      <.badge :if={@site.state == :pending and not @site.asleep} tone={:busy}>
+        {if @site.deployment.state == :running, do: "Being deployed", else: "Starting"}
+      </.badge>
+      <.badge :if={@site.state == :healthy and not @site.asleep} tone={:muted}>Healthy</.badge>
+      <.badge :if={@site.state == :failed and not @site.asleep} tone={:bad}>Not healthy</.badge>
+    <% end %>
+    """
+  end
+
+  attr :can_act, :boolean, required: true
+  attr :button, :string, required: true
+
+  @doc "Says that a site sleeps, and lets a developer wake it."
+  def asleep(assigns) do
+    ~H"""
+    <section class="panel">
+      <p>
+        This site has no running pods. A site sleeps 24 hours after it was last deployed or woken, and visits do not wake it.
+      </p>
+      <button :if={@can_act} class="button primary" phx-click="wake" phx-disable-with="Waking">{@button}</button>
+      <p :if={not @can_act} class="muted">A developer can wake it here.</p>
+    </section>
+    """
+  end
+
+  def environment_name(:staging), do: "Staging"
+  def environment_name(:production), do: "Production"
+
+  attr :changes, :list, required: true
+  attr :project, :map, required: true
+
+  @doc "The changes in a release, with links. Their titles come from people."
+  def release_changes(assigns) do
+    ~H"""
+    <ul class="rows">
+      <li :for={change <- @changes}>
+        <.link navigate={"/projects/#{@project.name}/changes/#{Change.label(change)}"}>
+          <code>{Change.label(change)}</code>
+          <span class="grow"><.untrusted text={change.title} /></span>
+        </.link>
+      </li>
+    </ul>
+    """
+  end
+
+  attr :deployments, :list, required: true
+  attr :project, :map, required: true
+
+  def deployments(assigns) do
+    ~H"""
+    <p :if={@deployments == []} class="muted">There are no deployments yet.</p>
+    <ul :if={@deployments != []} class="rows history">
+      <li :for={deployment <- @deployments}>
+        <.time at={deployment.inserted_at} />
+        <span class="grow">
+          <.link
+            :if={Ecto.assoc_loaded?(deployment.release)}
+            navigate={"/projects/#{@project.name}/releases/#{deployment.release.number}"}
+          >Release {deployment.release.number}</.link>
+          <span :if={not Ecto.assoc_loaded?(deployment.release)}>
+            {environment_name(deployment.kind)}
+          </span>
+          <span class="muted">{deployment_cause(deployment)}</span>
+          <span :if={deployment.change_list not in [nil, ""]} class="detail">
+            Changes: {deployment.change_list}
+          </span>
+          <details :if={deployment.error}>
+            <summary>Error</summary>
+            <pre class="error"><.untrusted text={deployment.error} terminal /></pre>
+          </details>
+        </span>
+        <.badge :if={deployment.state == :running} tone={:busy}>In progress</.badge>
+        <.badge :if={deployment.state == :healthy} tone={:muted}>Healthy</.badge>
+        <.badge :if={deployment.state == :failed} tone={:bad}>Failed</.badge>
+      </li>
+    </ul>
+    """
+  end
+
+  defp deployment_cause(%{cause: :automatic}), do: "Started by Pumphouse"
+  defp deployment_cause(%{cause: :retry, person: person}), do: "Tried again by #{person.username}"
+  defp deployment_cause(%{cause: :approval, person: person}), do: "Approved by #{person.username}"
+  defp deployment_cause(%{cause: :rollback, person: person}), do: "Rollback by #{person.username}"
 
   attr :result, :any, required: true
 

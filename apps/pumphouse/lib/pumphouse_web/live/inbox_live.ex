@@ -5,10 +5,12 @@ defmodule PumphouseWeb.InboxLive do
 
   def mount(_params, _session, socket) do
     if connected?(socket), do: Events.subscribe(Events.inbox())
-    {:ok, assign(socket, items: Inbox.list(), page_title: "Inbox")}
+    {:ok, socket |> load() |> assign(page_title: "Inbox")}
   end
 
-  def handle_info(:changed, socket), do: {:noreply, assign(socket, items: Inbox.list())}
+  defp load(socket), do: assign(socket, items: Inbox.list(), releases: Inbox.releases())
+
+  def handle_info(:changed, socket), do: {:noreply, load(socket)}
 
   def handle_event("continue", %{"id" => id}, socket) when is_binary(id),
     do: act(socket, id, &Changes.continue/2)
@@ -23,11 +25,11 @@ defmodule PumphouseWeb.InboxLive do
   defp act(socket, id, action) do
     case Enum.find(socket.assigns.items, &(Integer.to_string(&1.change.id) == id)) do
       nil ->
-        {:noreply, assign(socket, items: Inbox.list())}
+        {:noreply, load(socket)}
 
       item ->
         case action.(socket.assigns.actor, item.change) do
-          :ok -> {:noreply, socket |> clear_flash() |> assign(items: Inbox.list())}
+          :ok -> {:noreply, socket |> clear_flash() |> load()}
           {:error, reason} -> {:noreply, Load.refused(socket, reason)}
         end
     end
@@ -37,8 +39,27 @@ defmodule PumphouseWeb.InboxLive do
     ~H"""
     <.page flash={@flash} actor={@actor} connected={@connected} crumbs={[{"Inbox", ~p"/approvals"}]}>
       <h1>Inbox</h1>
-      <p :if={@items == []} class="muted">Nothing is waiting for a person.</p>
-      <ul :if={@items != []} class="rows inbox">
+      <p :if={@items == [] and @releases == []} class="muted">Nothing is waiting for a person.</p>
+      <ul :if={@releases != []} class="rows inbox" aria-label="Releases">
+        <li :for={release <- @releases} id={"release-#{release.id}"}>
+          <.link navigate={~p"/projects/#{release.project.name}/releases/#{release.number}"}>
+            <code>{release.project.name}</code>
+            <span class="grow">Release {release.number}</span>
+          </.link>
+          <.release_badge release={release} />
+          <.link
+            :if={release.state == :waiting}
+            class="button primary"
+            navigate={~p"/projects/#{release.project.name}/releases/#{release.number}/approvals"}
+          >Review the release</.link>
+          <.link
+            :if={release.state == :failed}
+            class="button primary"
+            navigate={~p"/projects/#{release.project.name}/releases/#{release.number}"}
+          >See what failed</.link>
+        </li>
+      </ul>
+      <ul :if={@items != []} class="rows inbox" aria-label="Changes">
         <li :for={item <- @items} id={"item-#{item.change.id}"}>
           <.link navigate={path(item.change)}>
             <code>{item.change.project.name} {Change.label(item.change)}</code>

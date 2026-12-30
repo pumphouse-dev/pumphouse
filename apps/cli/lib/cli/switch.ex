@@ -98,25 +98,41 @@ defmodule Cli.Switch do
   defp without_cluster(_world, false, reason), do: {:error, reason}
 
   defp start(world) do
+    # Someone can run this while nothing is offline, and then work in progress must go on.
+    offline? = Cloudflare.state(world) != {:ok, :online}
+
     # The app must be there before the controller asks it what to run.
     with :ok <- Google.each(["app", "egress", "edge"], &Cluster.scale(world, &1, 1)),
          :ok <- Google.each(["app", "egress", "edge"], &Cluster.wait_until_ready(world, &1, 600)),
          {:ok, _} <- App.wait_until_healthy(world, 24),
+         {:ok, _} <- if(offline?, do: App.come_back(world), else: {:ok, nil}),
          :ok <- Cluster.scale(world, "controller", 1),
-         :ok <- Cluster.wait_until_ready(world, "controller", 600) do
-      previews(world, 60)
+         :ok <- Cluster.wait_until_ready(world, "controller", 600),
+         {:ok, installation} <- sites(world, 60) do
+      case for(project <- installation.projects, down?(project), do: project.name) do
+        [] ->
+          {:ok, installation}
+
+        names ->
+          {:error,
+           "The production sites of these projects are not healthy: #{Enum.join(names, ", ")}."}
+      end
     end
   end
 
-  # An unhealthy preview is one change's problem, so it is reported and does not hold up the rest.
-  defp previews(world, checks) do
+  defp down?(project), do: project.state != :deleting and :production in project.unhealthy_sites
+
+  # An unhealthy preview or staging site is reported, and does not hold up the rest.
+  defp sites(world, checks) do
     # The controller needs a moment to report, and until then the app only knows how things were before.
     world.sleep.(10_000)
 
     case App.describe(world) do
       {:ok, installation} ->
-        if checks > 1 and Enum.any?(installation.projects, &(&1.unhealthy_previews != [])),
-          do: previews(world, checks - 1),
+        unhealthy? = &(&1.unhealthy_previews != [] or &1.unhealthy_sites != [])
+
+        if checks > 1 and Enum.any?(installation.projects, unhealthy?),
+          do: sites(world, checks - 1),
           else: {:ok, installation}
 
       {:error, reason} ->
@@ -125,6 +141,10 @@ defmodule Cli.Switch do
   end
 
   defp report(world, %Installation{projects: projects}) do
+    for project <- projects,
+        :staging in project.unhealthy_sites,
+        do: world.say.("The staging site of #{project.name} is not healthy yet.")
+
     for project <- projects, project.unhealthy_previews != [] do
       changes = Enum.join(project.unhealthy_previews, ", ")
       world.say.("These previews of #{project.name} are not healthy yet: #{changes}.")

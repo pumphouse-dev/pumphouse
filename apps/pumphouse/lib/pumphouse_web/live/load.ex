@@ -1,7 +1,7 @@
 defmodule PumphouseWeb.Load do
-  @moduledoc "Finds the project, change, and run that a URL names. Anything that does not exist leads back to the projects page."
+  @moduledoc "Finds whatever in a project a URL names. Anything that does not exist leads back to the projects page."
   import Phoenix.LiveView
-  alias Pumphouse.{Changes, Projects, Reviews, Runs}
+  alias Pumphouse.{Changes, Projects, Releases, Reviews, Runs}
   alias Pumphouse.Changes.Change
 
   def project(socket, name, continue) when is_binary(name) and is_function(continue, 2) do
@@ -43,6 +43,31 @@ defmodule PumphouseWeb.Load do
     end
   end
 
+  def release(socket, %{"project" => name, "release" => number}, continue)
+      when is_function(continue, 2) do
+    with %{} = project <- Projects.get(name),
+         %Releases.Release{} = release <- Releases.get(project, number) do
+      {:ok, continue.(socket, release)}
+    else
+      nil -> missing(socket, "There is no such release.")
+    end
+  end
+
+  def environment(socket, %{"project" => name, "environment" => environment}, continue)
+      when is_function(continue, 3) do
+    with %{} = project <- Projects.get(name),
+         kind when kind != nil <- kind(environment) do
+      {:ok, continue.(socket, project, kind)}
+    else
+      nil -> missing(socket, "There is no such environment.")
+    end
+  end
+
+  # A preview is an environment of its change, and has its page there.
+  defp kind("staging"), do: :staging
+  defp kind("production"), do: :production
+  defp kind(_other), do: nil
+
   defp missing(socket, message),
     do: {:ok, socket |> put_flash(:error, message) |> redirect(to: "/projects")}
 
@@ -52,6 +77,21 @@ defmodule PumphouseWeb.Load do
       nil -> nil
       project -> Changes.get(project, Change.label(change))
     end
+  end
+
+  @doc "Loads a release again after something happened in its project, or leaves the page if it is gone."
+  def again(%{assigns: %{release: release}} = socket, load) when is_function(load, 2) do
+    with %{} = project <- Projects.get(release.project.name),
+         %Releases.Release{} = release <- Releases.get(project, "#{release.number}") do
+      load.(socket, release)
+    else
+      nil -> push_navigate(socket, to: "/projects")
+    end
+  end
+
+  def release_crumbs(%Releases.Release{project: project, number: number}, rest \\ []) do
+    base = "/projects/#{project.name}"
+    [{project.name, base}, {"Release #{number}", "#{base}/releases/#{number}"}] ++ rest
   end
 
   def create_change(socket, %{"text" => text}) when is_binary(text) do

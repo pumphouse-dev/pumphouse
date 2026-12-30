@@ -51,6 +51,11 @@ defmodule PumphouseWeb.Router do
       live "/projects/:project", ProjectLive
       live "/projects/:project/history", HistoryLive
       live "/projects/:project/settings", SettingsLive
+      live "/projects/:project/releases", ReleasesLive
+      live "/projects/:project/releases/:release", ReleaseLive
+      live "/projects/:project/releases/:release/approvals", ReleaseApprovalsLive
+      live "/projects/:project/environments/:environment", EnvironmentLive
+      live "/projects/:project/environments/:environment/deployments", DeploymentsLive
       live "/projects/:project/changes", ChangesLive
       live "/projects/:project/changes/:change", ChangeLive
       live "/projects/:project/changes/:change/intent", StageLive, :intent

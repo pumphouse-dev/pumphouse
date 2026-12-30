@@ -8,22 +8,23 @@ defmodule Pumphouse.Installation do
   alias Pumphouse.Runs.Run
 
   def describe do
-    previews =
-      from e in Environment,
-        where: e.kind == :preview and e.state != :healthy and e.state not in [:removing, :removed]
-
     unhealthy =
-      previews
-      |> preload(:change)
+      from(e in Environment,
+        where: e.state in [:pending, :failed] and not is_nil(e.digest) and not e.asleep,
+        preload: :change
+      )
       |> Repo.all()
-      |> Enum.group_by(& &1.project_id, &Change.label(&1.change))
+      |> Enum.group_by(& &1.project_id)
 
     projects =
       for project <- Repo.all(from p in Project, order_by: p.name) do
+        sites = Map.get(unhealthy, project.id, [])
+
         %Protocol.Installation.Project{
           name: project.name,
           state: project.state,
-          unhealthy_previews: Map.get(unhealthy, project.id, []),
+          unhealthy_previews: for(%{kind: :preview} = e <- sites, do: Change.label(e.change)),
+          unhealthy_sites: for(%{kind: kind} when kind != :preview <- sites, do: kind),
           error: project.error
         }
       end

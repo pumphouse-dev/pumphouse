@@ -59,12 +59,14 @@ defmodule Controller.Reconciler do
   defp reconcile(%{config: config} = state, %ClusterState{} = desired, current, runs) do
     {projects, state} = Enum.map_reduce(desired.projects, state, &project(&1, &2, current))
     {previews, state} = Enum.map_reduce(desired.projects, state, &previews(&1, &2, current))
+    {sites, state} = Enum.map_reduce(desired.projects, state, &sites(&1, &2, current))
     state = routes(state, desired)
     remove_old_runs(config, desired, runs)
 
     report = %ClusterReport{
       projects: projects,
       previews: List.flatten(previews),
+      sites: List.flatten(sites),
       runs: Enum.map(desired.runs, &run(config, &1, Map.get(runs, &1.id, %{})))
     }
 
@@ -238,20 +240,9 @@ defmodule Controller.Reconciler do
   end
 
   defp preview(project, preview, state, current) do
-    [deployment | _] = objects = Project.preview(project, preview, state.config)
-    namespace = deployment.metadata.namespace
-
-    {{preview_state, error}, state} =
-      case apply_all(state, objects, current) do
-        {:ok, state} ->
-          pods = Enum.filter(current["Pod"], &(&1["metadata"]["namespace"] == namespace))
-          pods = Enum.filter(pods, &(&1["metadata"]["labels"]["change"] == preview.change))
-          found = find(current, "Deployment", namespace, deployment.metadata.name)
-          {Status.preview(found, pods, template(deployment)), state}
-
-        {:error, reason, state} ->
-          {{:pending, reason}, state}
-      end
+    objects = Project.preview(project, preview, state.config)
+    mine? = &(&1["metadata"]["labels"]["change"] == preview.change)
+    {{preview_state, error}, state} = website(objects, state, current, mine?)
 
     {%ClusterReport.Preview{
        project: project.name,
@@ -260,6 +251,59 @@ defmodule Controller.Reconciler do
        state: preview_state,
        error: error && String.slice(error, 0, 4000)
      }, state}
+  end
+
+  # Applies a site's objects, and says how its pods are doing.
+  defp website([deployment | _] = objects, state, current, mine?) do
+    namespace = deployment.metadata.namespace
+
+    case apply_all(state, objects, current) do
+      {:ok, state} ->
+        pods = Enum.filter(current["Pod"], &(&1["metadata"]["namespace"] == namespace))
+        found = find(current, "Deployment", namespace, deployment.metadata.name)
+        pods = Enum.filter(pods, mine?)
+        {Status.site(found, pods, template(deployment), deployment.spec.replicas), state}
+
+      {:error, reason, state} ->
+        {{:pending, reason}, state}
+    end
+  end
+
+  ## Staging and production
+
+  defp sites(%ClusterState.Project{deleting: true}, state, _current), do: {[], state}
+
+  defp sites(%ClusterState.Project{} = project, state, current) do
+    Enum.flat_map_reduce([:staging, :production], state, fn kind, state ->
+      site(project, kind, Map.fetch!(project, kind), state, current)
+    end)
+  end
+
+  # A site that should not run is removed, such as one whose first deployment failed.
+  defp site(project, kind, nil, state, current) do
+    namespace = Project.namespace(project.name, kind)
+
+    for object <- ["Deployment", "Service"],
+        %{"metadata" => metadata} <- [find(current, object, namespace, Project.site_name())],
+        is_nil(metadata["deletionTimestamp"]),
+        do: warn(Kube.delete(state.config, object, namespace, metadata["name"]))
+
+    {[], state}
+  end
+
+  defp site(project, kind, %ClusterState.Site{} = site, state, current) do
+    objects = Project.site(project, kind, site, state.config)
+    {{site_state, error}, state} = website(objects, state, current, fn _pod -> true end)
+
+    report = %ClusterReport.Site{
+      project: project.name,
+      environment: kind,
+      deployment: site.deployment,
+      state: site_state,
+      error: error && String.slice(error, 0, 4000)
+    }
+
+    {[report], state}
   end
 
   defp closed(project, change, config, current) do

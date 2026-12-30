@@ -1,6 +1,6 @@
 defmodule PumphouseWeb.ChangeLive do
   use PumphouseWeb, :live_view
-  alias Pumphouse.{Changes, CI, Config, Events, Projects, Reviews, Runs}
+  alias Pumphouse.{Changes, CI, Config, Events, Projects, Releases, Reviews, Runs}
   alias Pumphouse.Changes.{Checks, Collisions, Failure}
   alias PumphouseWeb.Load
 
@@ -23,6 +23,7 @@ defmodule PumphouseWeb.ChangeLive do
       failure: Failure.of(change),
       missing: Checks.missing(change),
       review: Reviews.current(change),
+      release: Releases.containing(change),
       comments: Changes.comments(change),
       collisions: Collisions.of(change),
       page_title: "#{Change.label(change)} #{change.title}"
@@ -74,6 +75,11 @@ defmodule PumphouseWeb.ChangeLive do
       </div>
       <.gates change={@change} />
       <.change_state change={@change} />
+      <p :if={@release}>
+        In
+        <.link navigate={~p"/projects/#{@project.name}/releases/#{@release.number}"}>release {@release.number}</.link>
+        <.release_badge release={@release} />
+      </p>
       <p :if={@gate not in [nil, :pull_request]} class="next">
         <.link class="button primary" navigate={gate_path(@change, @gate)}>{review_label(@gate)}</.link>
       </p>
@@ -117,7 +123,7 @@ defmodule PumphouseWeb.ChangeLive do
             <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/preview"}>Preview</.link>
             <.preview_badge preview={@change.preview} />
             <a
-              :if={@change.preview.state == :healthy}
+              :if={@change.preview.state == :healthy and not @change.preview.asleep}
               href={"https://" <> Config.preview_host(Config.get(), @project.name, Change.label(@change))}
               rel="noopener noreferrer"
               target="_blank"
@@ -249,6 +255,7 @@ defmodule PumphouseWeb.StageLive do
       connected={@connected}
       crumbs={Load.crumbs(@change, [{gate_name(@stage), @stage}])}
     >
+      <h1>{gate_name(@stage)}</h1>
       <.gates change={@change} />
       <.collisions collisions={@collisions} project={@project} />
       <p :if={!@text} class="muted">The agent has not written this file yet.</p>
@@ -382,6 +389,7 @@ defmodule PumphouseWeb.PreviewLive do
   use PumphouseWeb, :live_view
   alias Pumphouse.{Config, Events}
   alias Pumphouse.Changes.Checks
+  alias Pumphouse.Releases.Sleep
   alias PumphouseWeb.Load
 
   def mount(params, _session, socket) do
@@ -408,6 +416,16 @@ defmodule PumphouseWeb.PreviewLive do
   def handle_event(event, params, socket) when event in ["approve", "reject"],
     do: Load.decide(socket, event, :test, params)
 
+  def handle_event("wake", _params, socket) do
+    with %{} = preview <- socket.assigns.change.preview,
+         :ok <- Sleep.wake(socket.assigns.actor, preview) do
+      {:noreply, clear_flash(socket)}
+    else
+      nil -> {:noreply, socket}
+      {:error, reason} -> {:noreply, Load.refused(socket, reason)}
+    end
+  end
+
   def render(assigns) do
     ~H"""
     <.page
@@ -422,7 +440,8 @@ defmodule PumphouseWeb.PreviewLive do
       </p>
       <div :if={@change.preview}>
         <p><.preview_badge preview={@change.preview} /></p>
-        <p :if={@change.preview.state == :healthy}>
+        <.asleep :if={@change.preview.asleep} can_act={@can_act} button="Wake preview" />
+        <p :if={@change.preview.state == :healthy and not @change.preview.asleep}>
           <a
             class="button primary"
             href={"https://" <> @host}

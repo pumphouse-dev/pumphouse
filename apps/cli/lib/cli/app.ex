@@ -10,8 +10,13 @@ defmodule Cli.App do
         do: Codec.decode(Installation, body)
       )
 
-  def stop_runs(%World{} = world) do
-    body = Codec.encode(%InstallationUpdate{runs: :stopped})
+  def stop_runs(%World{} = world), do: update(world, :going_offline)
+
+  @doc "Has the app count whatever had not finished before it went offline as failed."
+  def come_back(%World{} = world), do: update(world, :coming_back)
+
+  defp update(world, state) do
+    body = Codec.encode(%InstallationUpdate{state: state})
 
     with {:ok, body} <- call(world, :patch, "/api/installation", body),
          do: Codec.decode(Installation, body)

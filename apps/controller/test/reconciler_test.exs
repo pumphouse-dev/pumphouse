@@ -3,7 +3,7 @@ defmodule Controller.ReconcilerTest do
   import ExUnit.CaptureLog
   alias Controller.{FakeWorld, Reconciler}
   alias Protocol.ClusterState
-  alias Protocol.ClusterState.{Preview, Project, Run}
+  alias Protocol.ClusterState.{Preview, Project, Run, Site}
 
   @digest "sha256:" <> String.duplicate("a", 64)
   @token String.duplicate("t", 43)
@@ -23,6 +23,7 @@ defmodule Controller.ReconcilerTest do
       repo_id: 7,
       deleting: false,
       size: :small,
+      replicas: 1,
       previews: [],
       closed: []
     }
@@ -194,7 +195,11 @@ defmodule Controller.ReconcilerTest do
 
   test "something deleted by mistake is created again", %{world: world, state: state} do
     want(world,
-      projects: [project(previews: [%Preview{change: "0001", digest: @digest, health_path: "/"}])]
+      projects: [
+        project(
+          previews: [%Preview{change: "0001", digest: @digest, health_path: "/", asleep: false}]
+        )
+      ]
     )
 
     state = Reconciler.reconcile(state)
@@ -207,7 +212,7 @@ defmodule Controller.ReconcilerTest do
 
   test "a preview runs an exact image, has a route, and is healthy only when that image answers",
        %{world: world, state: state} do
-    preview = %Preview{change: "0001", digest: @digest, health_path: "/health"}
+    preview = %Preview{change: "0001", digest: @digest, health_path: "/health", asleep: false}
     want(world, projects: [project(previews: [preview])])
     state = Enum.reduce(1..3, state, fn _, state -> Reconciler.reconcile(state) end)
     assert [%{state: :pending, digest: @digest}] = FakeWorld.report(world).previews
@@ -254,7 +259,7 @@ defmodule Controller.ReconcilerTest do
 
   test "a new size replaces a preview's pod, and the quota shrinks only once the old pod is gone",
        %{world: world, state: state} do
-    preview = %Preview{change: "0001", digest: @digest, health_path: "/"}
+    preview = %Preview{change: "0001", digest: @digest, health_path: "/", asleep: false}
 
     memory = fn ->
       FakeWorld.object(world, "ResourceQuota", "p-shop-preview", "project")["spec"]["hard"][
@@ -301,7 +306,11 @@ defmodule Controller.ReconcilerTest do
     state: state
   } do
     want(world,
-      projects: [project(previews: [%Preview{change: "0001", digest: @digest, health_path: "/"}])]
+      projects: [
+        project(
+          previews: [%Preview{change: "0001", digest: @digest, health_path: "/", asleep: false}]
+        )
+      ]
     )
 
     state = Reconciler.reconcile(state)
@@ -333,9 +342,149 @@ defmodule Controller.ReconcilerTest do
     assert error =~ "no module web"
   end
 
+  ## Staging and production
+
+  defp site(fields \\ []) do
+    struct!(%Site{deployment: 1, digest: @digest, health_path: "/up", asleep: false}, fields)
+  end
+
+  defp website(world, kind), do: FakeWorld.object(world, "Deployment", "p-shop-#{kind}", "web")
+
+  # What Kubernetes says once every pod answers.
+  defp answers(world, kind) do
+    %{"metadata" => %{"generation" => generation}, "spec" => %{"replicas" => count}} =
+      website(world, kind)
+
+    FakeWorld.change(world, "Deployment", "p-shop-#{kind}", "web", %{
+      "status" => %{
+        "observedGeneration" => generation,
+        "updatedReplicas" => count,
+        "availableReplicas" => count,
+        "replicas" => count
+      }
+    })
+  end
+
+  defp routes(world),
+    do: FakeWorld.object(world, "ConfigMap", "edge", "routes")["data"]["caddy.json"]
+
+  defp rounds(state, count),
+    do: Enum.reduce(1..count, state, fn _, state -> Reconciler.reconcile(state) end)
+
+  test "staging and production run a release's image, each in its own namespace and at its own address",
+       %{world: world, state: state} do
+    production = site(deployment: 2)
+    want(world, projects: [project(staging: site(), production: production, replicas: 3)])
+    state = rounds(state, 2)
+
+    for {kind, replicas} <- [staging: 1, production: 3] do
+      deployment = website(world, kind)
+      assert deployment["spec"]["replicas"] == replicas
+      container = hd(deployment["spec"]["template"]["spec"]["containers"])
+
+      assert container["image"] ==
+               "us-central1-docker.pkg.dev/gp/p-shop-releases/web@" <> @digest
+
+      assert container["readinessProbe"]["httpGet"]["path"] == "/up"
+      assert FakeWorld.object(world, "Service", "p-shop-#{kind}", "web")
+      assert routes(world) =~ "web.p-shop-#{kind}.svc.cluster.local:80"
+    end
+
+    assert routes(world) =~ ~s("shop--staging.example.com") and
+             routes(world) =~ ~s("shop.example.com")
+
+    quota = FakeWorld.object(world, "ResourceQuota", "p-shop-production", "project")
+    assert quota["spec"]["hard"]["pods"] == "4"
+
+    answers(world, :staging)
+    state = Reconciler.reconcile(state)
+
+    assert [
+             %{environment: :staging, deployment: 1, state: :healthy},
+             %{environment: :production, deployment: 2, state: :pending}
+           ] = FakeWorld.report(world).sites
+
+    # Production is healthy only once every copy is.
+    answers(world, :production)
+
+    FakeWorld.change(world, "Deployment", "p-shop-production", "web", %{
+      "status" => %{"availableReplicas" => 2}
+    })
+
+    state = Reconciler.reconcile(state)
+    assert [_, %{state: :pending}] = FakeWorld.report(world).sites
+    answers(world, :production)
+    Reconciler.reconcile(state)
+    assert [_, %{state: :healthy}] = FakeWorld.report(world).sites
+  end
+
+  test "a new deployment of the same image starts new pods, and going back restores the old ones",
+       %{world: world, state: state} do
+    template = fn -> website(world, :production)["spec"]["template"] end
+    want(world, projects: [project(production: site(deployment: 1))])
+    state = rounds(state, 2)
+    answers(world, :production)
+    first = template.()
+
+    want(world, projects: [project(production: site(deployment: 2))])
+    state = rounds(state, 2)
+    assert template.() != first
+    assert [%{deployment: 2, state: :pending}] = FakeWorld.report(world).sites
+
+    # Kubernetes keeps the old pods for a template that has not changed.
+    want(world, projects: [project(production: site(deployment: 1))])
+    Reconciler.reconcile(state)
+    assert template.() == first
+  end
+
+  test "a site that sleeps has no pods, and the router answers for it with a link",
+       %{world: world, state: state} do
+    preview = %Preview{change: "0001", digest: @digest, health_path: "/", asleep: false}
+    want(world, projects: [project(previews: [preview], staging: site())])
+    state = rounds(state, 2)
+    preview = %{preview | asleep: true}
+    want(world, projects: [project(previews: [preview], staging: site(asleep: true))])
+    state = rounds(state, 2)
+    assert website(world, :staging)["spec"]["replicas"] == 0
+
+    assert FakeWorld.object(world, "Deployment", "p-shop-preview", "preview-0001")["spec"][
+             "replicas"
+           ] == 0
+
+    assert %{sites: [%{state: :asleep}], previews: [%{state: :asleep}]} = FakeWorld.report(world)
+    refute routes(world) =~ "svc.cluster.local:80"
+    assert routes(world) =~ "This site is asleep"
+    assert routes(world) =~ "https://app.example.com/projects/shop/environments/staging"
+    assert routes(world) =~ "https://app.example.com/projects/shop/changes/0001/preview"
+
+    # Repairs leave it asleep.
+    FakeWorld.remove(world, "Deployment", "p-shop-staging", "web")
+    state = Reconciler.reconcile(state)
+    assert website(world, :staging)["spec"]["replicas"] == 0
+
+    want(world, projects: [project(previews: [preview], staging: site())])
+    Reconciler.reconcile(state)
+    assert website(world, :staging)["spec"]["replicas"] == 1
+    assert routes(world) =~ "web.p-shop-staging.svc.cluster.local:80"
+  end
+
+  test "a site that should not run is removed, and the other one stays", %{
+    world: world,
+    state: state
+  } do
+    want(world, projects: [project(staging: site(), production: site(deployment: 2))])
+    state = rounds(state, 2)
+    want(world, projects: [project(staging: site())])
+    Reconciler.reconcile(state)
+    assert website(world, :production) == nil
+    assert FakeWorld.object(world, "Service", "p-shop-production", "web") == nil
+    assert website(world, :staging)
+    refute routes(world) =~ ~s("shop.example.com")
+  end
+
   test "a closed change loses its preview, its route, and only its own images",
        %{world: world, state: state} do
-    preview = %Preview{change: "0001", digest: @digest, health_path: "/"}
+    preview = %Preview{change: "0001", digest: @digest, health_path: "/", asleep: false}
     want(world, projects: [project(previews: [preview])])
     state = Enum.reduce(1..3, state, fn _, state -> Reconciler.reconcile(state) end)
     tag = &%{name: "x/packages/web/tags/#{&1}"}
@@ -367,7 +516,8 @@ defmodule Controller.ReconcilerTest do
     world: world,
     state: state
   } do
-    want(world, projects: [project(), project(name: "other", repo_id: 8)])
+    live = project(staging: site(), production: site(deployment: 2))
+    want(world, projects: [live, project(name: "other", repo_id: 8)])
     state = Enum.reduce(1..3, state, fn _, state -> Reconciler.reconcile(state) end)
     want(world, projects: [project(deleting: true), project(name: "other", repo_id: 8)])
     FakeWorld.put(world, :broken, ["registry"])
@@ -387,6 +537,8 @@ defmodule Controller.ReconcilerTest do
              ~w(p-other-preview p-other-production p-other-staging)
 
     assert Map.keys(FakeWorld.get(world, :repositories)) == ~w(p-other-previews p-other-releases)
+    assert FakeWorld.names(world, "Deployment") == [] and FakeWorld.names(world, "Service") == []
+    refute routes(world) =~ ~r/"shop[.-]/
   end
 
   test "an image repository of an earlier project with the same name is not reused", %{

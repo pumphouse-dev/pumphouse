@@ -18,7 +18,9 @@ defmodule Pumphouse.LimitsTest do
 
   defp set(project, fields) do
     limits =
-      project |> Projects.limits() |> Map.take([:monthly_microdollars, :active_runs, :site_size])
+      project
+      |> Projects.limits()
+      |> Map.take([:monthly_microdollars, :active_runs, :site_size, :replicas])
 
     Projects.set_limits(actor(), project, Map.merge(limits, Map.new(fields)))
   end
@@ -133,14 +135,14 @@ defmodule Pumphouse.LimitsTest do
 
   test "only the owner changes limits, and the history says what changed" do
     project = project()
-    limits = %{monthly_microdollars: 1_000_000, active_runs: 1, site_size: :large}
+    limits = %{monthly_microdollars: 1_000_000, active_runs: 1, site_size: :large, replicas: 2}
 
     for role <- [:developer, :viewer],
         do: assert(Projects.set_limits(actor(role), project, limits) == {:error, :forbidden})
 
-    assert [%{size: :small}] = Cluster.desired().projects
+    assert [%{size: :small, replicas: 1}] = Cluster.desired().projects
     :ok = Projects.set_limits(actor(), project, limits)
-    assert [%{size: :large}] = Cluster.desired().projects
+    assert [%{size: :large, replicas: 2}] = Cluster.desired().projects
 
     assert [%{action: "Changed the limits", detail: detail, person: %{username: "owner"}} | _] =
              History.for_project(project.id)
@@ -148,6 +150,7 @@ defmodule Pumphouse.LimitsTest do
     assert detail =~ "Monthly spending from $20.00 to $1.00"
     assert detail =~ "Active runs from 3 to 1"
     assert detail =~ "Site size from small to large"
+    assert detail =~ "Production copies from 1 to 2"
 
     # Saving the same limits again records nothing.
     count = length(History.for_project(project.id))
@@ -158,7 +161,15 @@ defmodule Pumphouse.LimitsTest do
   test "limits are read exactly, and anything else is refused" do
     parse =
       &Limits.parse(
-        Map.merge(%{"dollars" => "20", "active_runs" => "3", "site_size" => "small"}, &1)
+        Map.merge(
+          %{
+            "dollars" => "20",
+            "active_runs" => "3",
+            "site_size" => "small",
+            "replicas" => "1"
+          },
+          &1
+        )
       )
 
     for {text, microdollars} <- [
@@ -176,6 +187,9 @@ defmodule Pumphouse.LimitsTest do
 
     for bad <- ["", "0", "11", "2.5", "two"],
         do: assert({:error, "A project can" <> _} = parse.(%{"active_runs" => bad}))
+
+    for bad <- ["", "0", "6", "1.5"],
+        do: assert({:error, "Production can" <> _} = parse.(%{"replicas" => bad}))
 
     assert {:error, "Choose" <> _} = parse.(%{"site_size" => "huge"})
   end

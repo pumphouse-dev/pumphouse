@@ -6,7 +6,8 @@ defmodule Pumphouse.Projects.Create do
   """
   use Pumphouse.Job
   import Ecto.Query
-  alias Pumphouse.{Config, Events, GitHub, Projects, Repo}
+  alias Pumphouse.Changes.Plan
+  alias Pumphouse.{Config, Events, GitHub, Projects, Releases, Repo}
   alias Pumphouse.Projects.{Project, Starter}
 
   @impl Oban.Worker
@@ -34,14 +35,11 @@ defmodule Pumphouse.Projects.Create do
     config = Config.get()
     version = config.accepted_workflow
     repo = Projects.repo(project)
+    files = Starter.files(project.name, config.organization, version)
 
     with :ok <- GitHub.secure_repo(repo),
-         {:ok, _commit} <-
-           GitHub.push_first_commit(
-             repo,
-             Starter.files(project.name, config.organization, version)
-           ) do
-      project |> save(workflow_version: version) |> step()
+         {:ok, commit} <- GitHub.push_first_commit(repo, files) do
+      project |> first_release(commit, version, files) |> step()
     end
     |> report(project)
   end
@@ -52,6 +50,22 @@ defmodule Pumphouse.Projects.Create do
       :ok
     end
     |> report(project)
+  end
+
+  # The starter project goes straight to staging and production.
+  defp first_release(project, commit, version, %{"pumphouse.yaml" => {_mode, contract}}) do
+    {:ok, project} =
+      Repo.transact(fn ->
+        project = save(project, workflow_version: version)
+
+        if project.state == :creating,
+          do: Releases.create(project, commit, Plan.health_path(contract), nil)
+
+        {:ok, project}
+      end)
+
+    Events.project_changed(project.id)
+    project
   end
 
   defp report({:error, reason}, project) do

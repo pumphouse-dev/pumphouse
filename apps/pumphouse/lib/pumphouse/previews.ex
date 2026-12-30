@@ -37,7 +37,8 @@ defmodule Pumphouse.Previews do
           kind: :preview,
           state: :pending,
           digest: digest,
-          health_path: health_path
+          health_path: health_path,
+          woken_at: DateTime.utc_now()
         })
 
       %Environment{digest: ^digest, health_path: ^health_path, state: state}
@@ -45,7 +46,14 @@ defmodule Pumphouse.Previews do
         :ok
 
       %Environment{} ->
-        save(preview, state: :pending, digest: digest, health_path: health_path, error: nil)
+        save(preview,
+          state: :pending,
+          digest: digest,
+          health_path: health_path,
+          error: nil,
+          asleep: false,
+          woken_at: DateTime.utc_now()
+        )
     end
 
     :ok
@@ -90,7 +98,7 @@ defmodule Pumphouse.Previews do
     :ok
   end
 
-  defp remove(preview), do: save(preview, state: :removing, error: nil)
+  defp remove(preview), do: save(preview, state: :removing, error: nil, asleep: false)
 
   defp save(%Environment{id: id}, fields) do
     Repo.update_all(from(e in Environment, where: e.id == ^id), set: fields)

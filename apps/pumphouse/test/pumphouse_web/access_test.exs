@@ -36,7 +36,8 @@ defmodule PumphouseWeb.AccessTest do
     |> String.replace(":change", "0001")
     |> String.replace(":run", "#{run.id}")
     |> String.replace(":review", "7")
-    |> String.replace(":release", String.duplicate("a", 40))
+    |> String.replace(":release", "1")
+    |> String.replace(":environment", "production")
   end
 
   defp routes(router),
@@ -151,6 +152,13 @@ defmodule PumphouseWeb.AccessTest do
       {PumphouseWeb.PreviewLive, "approve"} => {change <> "/preview", %{"commit" => commit}},
       {PumphouseWeb.PreviewLive, "reject"} =>
         {change <> "/preview", %{"commit" => commit, "text" => "x"}},
+      {PumphouseWeb.PreviewLive, "wake"} => {change <> "/preview", %{}},
+      {PumphouseWeb.ReleaseLive, "retry"} => {"/projects/shop/releases/1", %{}},
+      {PumphouseWeb.ReleaseApprovalsLive, "approve"} =>
+        {"/projects/shop/releases/1/approvals", %{"changes" => ""}},
+      {PumphouseWeb.EnvironmentLive, "wake"} => {"/projects/shop/environments/staging", %{}},
+      {PumphouseWeb.EnvironmentLive, "rollback"} =>
+        {"/projects/shop/environments/production", %{"release" => "1"}},
       {PumphouseWeb.CommentsLive, "comment"} => {change <> "/comments", %{"text" => "x"}},
       {PumphouseWeb.StageLive, "approve"} => {change <> "/intent", %{"commit" => commit}},
       {PumphouseWeb.StageLive, "reject"} =>
@@ -175,7 +183,8 @@ defmodule PumphouseWeb.AccessTest do
     do:
       for(
         table <-
-          ~w(changes gates comments runs instructions approvals history projects invitations project_limits),
+          ~w(changes gates comments runs instructions approvals history projects invitations project_limits) ++
+            ~w(releases deployments environments),
         do: Repo.query!("SELECT * FROM #{table}").rows
       )
 
@@ -391,6 +400,7 @@ defmodule PumphouseWeb.AccessTest do
 
     for path <-
           ["/projects/new", "/projects/shop", "/projects/shop/settings"] ++
+            ["/projects/shop/releases/1/approvals", "/projects/shop/environments/production"] ++
             [change, change <> "/intent", "#{change}/runs/#{run.id}"] do
       conn = get(signed_in(), path)
       assert html_response(conn, 200) =~ ~r/<fieldset class="controls" disabled/, path
@@ -452,7 +462,14 @@ defmodule PumphouseWeb.AccessTest do
   test "the owner changes the limits in the settings" do
     {:ok, view, html} = live(signed_in(), "/projects/shop/settings")
     assert html =~ ~s(value="20.00")
-    good = %{"dollars" => "35.5", "active_runs" => "2", "site_size" => "medium"}
+
+    good = %{
+      "dollars" => "35.5",
+      "active_runs" => "2",
+      "site_size" => "medium",
+      "replicas" => "2"
+    }
+
     save = &(view |> element("#limits") |> render_submit(Map.merge(good, &1)))
 
     assert save.(%{"dollars" => "-1"}) =~ "Write the spending limit in dollars"

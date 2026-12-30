@@ -191,7 +191,7 @@ defmodule Pumphouse.RebasingTest do
 
   test "rebases and conflict fixes ignore the limit on active runs" do
     project = project()
-    limits = %{monthly_microdollars: 20_000_000, active_runs: 1, site_size: :small}
+    limits = %{monthly_microdollars: 20_000_000, active_runs: 1, site_size: :small, replicas: 1}
     :ok = Projects.set_limits(actor(), project, limits)
     change = agent_finishes(change(project), %{"changes/0001/intent.md" => "# I", "a" => "1"})
     main_moves(change, %{"a" => "2"})
@@ -218,7 +218,7 @@ defmodule Pumphouse.RebasingTest do
     change = agent_finishes(change(project), %{"changes/0001/intent.md" => "# I"})
     main_moves(change)
     {:ok, :approved} = approve(change, :intent)
-    limits = %{monthly_microdollars: 0, active_runs: 3, site_size: :small}
+    limits = %{monthly_microdollars: 0, active_runs: 3, site_size: :small, replicas: 1}
     :ok = Projects.set_limits(actor(), project, limits)
     {run, _token} = start_run(change)
     :ok = run_ends(run, conflicts: true)

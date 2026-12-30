@@ -24,10 +24,12 @@ defmodule Controller.Status do
     end
   end
 
-  @doc "A preview is healthy only when the pod that answers runs the exact image that was asked for."
-  def preview(nil, _pods, _template), do: {:pending, nil}
+  @doc "A site is healthy only when every pod that answers runs the exact image that was asked for."
+  def site(_deployment, _pods, _template, 0), do: {:asleep, nil}
+  def site(nil, _pods, _template, _replicas), do: {:pending, nil}
 
-  def preview(%{"metadata" => metadata, "status" => status}, pods, template) do
+  def site(%{"metadata" => metadata, "status" => status}, pods, template, replicas)
+      when is_integer(replicas) do
     current =
       metadata["annotations"]["template"] == template and
         status["observedGeneration"] == metadata["generation"]
@@ -36,15 +38,17 @@ defmodule Controller.Status do
       not current ->
         {:pending, nil}
 
-      status["updatedReplicas"] == 1 and status["availableReplicas"] == 1 and
-          status["replicas"] == 1 ->
+      Enum.all?(
+        ["updatedReplicas", "availableReplicas", "replicas"],
+        &(status[&1] == replicas)
+      ) ->
         {:healthy, nil}
 
       error = Enum.find_value(pods, &pod_error(&1, template)) ->
         {:failed, error}
 
       condition(status, "Progressing") == "False" ->
-        {:failed, "The preview did not become healthy. Its health check never passed."}
+        {:failed, "The site did not become healthy. Its health check never passed."}
 
       true ->
         {:pending, nil}

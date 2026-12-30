@@ -17,15 +17,19 @@ defmodule Protocol.Installation.Project do
     field :name, Types.project()
     field :state, {:enum, [:creating, :active, :deleting]}
     field :unhealthy_previews, {:list, {:format, 6, ~r/\A[0-9]{4,6}\z/}, 1000}
+    field :unhealthy_sites, {:list, {:enum, [:staging, :production]}, 2}
     field :error, Types.error(), optional: true
   end
 end
 
 defmodule Protocol.InstallationUpdate do
-  @moduledoc "Asks the app to stop every run and start no more until it restarts."
+  @moduledoc """
+  Tells the app that it is going offline, so that it stops every run and starts no more until it
+  restarts, or that it is coming back, so that whatever had not finished counts as failed.
+  """
   use Protocol.Message
 
   message do
-    field :runs, {:enum, [:stopped]}
+    field :state, {:enum, [:going_offline, :coming_back]}
   end
 end

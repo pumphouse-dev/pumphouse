@@ -2,7 +2,7 @@ defmodule Pumphouse.Cluster do
   @moduledoc "What should be running in the cluster, and what the controller says is running."
   import Ecto.Query
   alias Pumphouse.Changes.Change
-  alias Pumphouse.{Changes, Events, Repo, Runs}
+  alias Pumphouse.{Changes, Events, Releases, Repo, Runs}
   alias Pumphouse.Projects.Project
   alias Pumphouse.Releases.Environment
   alias Pumphouse.Runs.Run
@@ -16,9 +16,7 @@ defmodule Pumphouse.Cluster do
         from p in Project, where: not is_nil(p.github_repo_id), order_by: p.id, preload: :limits
       )
 
-    previews =
-      Repo.all(from e in Environment, where: e.kind == :preview, preload: :change)
-      |> Enum.group_by(& &1.project_id)
+    sites = Repo.all(from e in Environment, preload: :change) |> Enum.group_by(& &1.project_id)
 
     runs =
       Repo.all(
@@ -29,7 +27,7 @@ defmodule Pumphouse.Cluster do
       )
 
     %ClusterState{
-      projects: Enum.map(projects, &project(&1, Map.get(previews, &1.id, []))),
+      projects: Enum.map(projects, &project(&1, Map.get(sites, &1.id, []))),
       runs:
         Enum.map(
           runs,
@@ -43,27 +41,45 @@ defmodule Pumphouse.Cluster do
     }
   end
 
-  defp project(%Project{} = project, previews) do
-    running =
+  defp project(%Project{} = project, sites) do
+    previews = Enum.filter(sites, &(&1.kind == :preview))
+
+    wanted =
       if project.state == :deleting,
         do: [],
-        else: Enum.filter(previews, &(&1.state in [:pending, :healthy, :failed]))
+        else:
+          Enum.filter(sites, &(&1.state in [:pending, :healthy, :failed] and &1.digest != nil))
 
     %ClusterState.Project{
       name: project.name,
       repo_id: project.github_repo_id,
       deleting: project.state == :deleting,
       size: project.limits.site_size,
+      replicas: project.limits.replicas,
+      staging: site(Enum.find(wanted, &(&1.kind == :staging))),
+      production: site(Enum.find(wanted, &(&1.kind == :production))),
       previews:
-        Enum.map(
-          running,
-          &%ClusterState.Preview{
-            change: Change.label(&1.change),
-            digest: &1.digest,
-            health_path: &1.health_path
+        for(
+          %Environment{kind: :preview} = e <- wanted,
+          do: %ClusterState.Preview{
+            change: Change.label(e.change),
+            digest: e.digest,
+            health_path: e.health_path,
+            asleep: e.asleep
           }
         ),
       closed: for(%Environment{state: :removing} = e <- previews, do: Change.label(e.change))
+    }
+  end
+
+  defp site(nil), do: nil
+
+  defp site(%Environment{} = site) do
+    %ClusterState.Site{
+      deployment: site.deployment_id,
+      digest: site.digest,
+      health_path: site.health_path,
+      asleep: site.asleep
     }
   end
 
@@ -71,6 +87,7 @@ defmodule Pumphouse.Cluster do
   def report(%ClusterReport{} = report) do
     for project <- report.projects, do: project_reported(project)
     for preview <- report.previews, do: preview_reported(preview)
+    for site <- report.sites, do: Releases.reported(site)
     %RunTokens{tokens: Enum.flat_map(report.runs, &run_reported/1)}
   end
 
@@ -116,7 +133,8 @@ defmodule Pumphouse.Cluster do
       {%Environment{state: :removing} = preview, %{state: :removed}} ->
         save_preview(preview, state: :removed, digest: nil, error: nil)
 
-      {%Environment{state: state, digest: digest} = preview, %{state: reported, digest: digest}}
+      {%Environment{state: state, digest: digest, asleep: false} = preview,
+       %{state: reported, digest: digest}}
       when is_binary(digest) and state in [:pending, :healthy, :failed] and
              reported in [:pending, :healthy, :failed] ->
         if {state, preview.error} != {reported, report.error},

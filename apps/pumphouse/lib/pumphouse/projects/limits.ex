@@ -8,16 +8,31 @@ defmodule Pumphouse.Projects.Limits do
     field :monthly_microdollars, :integer, default: 20_000_000
     field :active_runs, :integer, default: 3
     field :site_size, Ecto.Enum, values: @sizes, default: :small
+    # How many copies of the site run in production.
+    field :replicas, :integer, default: 1
     belongs_to :project, Pumphouse.Projects.Project
   end
 
   @doc "Turns what someone typed into limits, or says what is wrong with it."
-  def parse(%{"dollars" => dollars, "active_runs" => active_runs, "site_size" => site_size})
-      when is_binary(dollars) and is_binary(active_runs) and is_binary(site_size) do
+  def parse(%{
+        "dollars" => dollars,
+        "active_runs" => active_runs,
+        "site_size" => site_size,
+        "replicas" => replicas
+      })
+      when is_binary(dollars) and is_binary(active_runs) and is_binary(site_size) and
+             is_binary(replicas) do
     with {:ok, microdollars} <- microdollars(String.trim(dollars)),
          {:ok, active_runs} <- active_runs(String.trim(active_runs)),
-         {:ok, site_size} <- site_size(site_size) do
-      {:ok, %{monthly_microdollars: microdollars, active_runs: active_runs, site_size: site_size}}
+         {:ok, site_size} <- site_size(site_size),
+         {:ok, replicas} <- replicas(String.trim(replicas)) do
+      {:ok,
+       %{
+         monthly_microdollars: microdollars,
+         active_runs: active_runs,
+         site_size: site_size,
+         replicas: replicas
+       }}
     end
   end
 
@@ -39,6 +54,13 @@ defmodule Pumphouse.Projects.Limits do
     case Integer.parse(text) do
       {count, ""} when count in 1..10 -> {:ok, count}
       _ -> {:error, "A project can have from 1 to 10 active runs."}
+    end
+  end
+
+  defp replicas(text) do
+    case Integer.parse(text) do
+      {count, ""} when count in 1..5 -> {:ok, count}
+      _ -> {:error, "Production can run from 1 to 5 copies of the site."}
     end
   end
 

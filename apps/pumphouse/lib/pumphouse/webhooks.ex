@@ -4,8 +4,9 @@ defmodule Pumphouse.Webhooks do
   read from GitHub. Events that carry what people wrote, such as issues and comments, are dropped.
   """
   import Ecto.Query
-  alias Pumphouse.{Changes, Config, Repo, Secret}
+  alias Pumphouse.{Changes, Config, Releases, Repo, Secret}
   alias Pumphouse.Changes.Change
+  alias Pumphouse.Projects.Project
 
   def signed?(body, "sha256=" <> signature) when is_binary(body) do
     Secret.equal?(
@@ -25,6 +26,20 @@ defmodule Pumphouse.Webhooks do
       })
       when action in ["opened", "reopened", "closed"],
       do: branch_changed(repo_id, branch)
+
+  def handle("workflow_run", %{
+        "workflow_run" => %{"head_branch" => "main"},
+        "repository" => %{"id" => repo_id}
+      })
+      when is_integer(repo_id) do
+    with %Project{} = project <- Repo.get_by(Project, github_repo_id: repo_id),
+         %{} <- Releases.unbuilt(project) do
+      Releases.enqueue_sync(project.id)
+      :ok
+    else
+      nil -> :ignored
+    end
+  end
 
   def handle("workflow_run", %{
         "workflow_run" => %{"head_branch" => branch},

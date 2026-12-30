@@ -8,11 +8,14 @@ defmodule PumphouseWeb.Access do
     ChangeLive,
     ChangesLive,
     CommentsLive,
+    EnvironmentLive,
     InboxLive,
     InvitationsLive,
     NewProjectLive,
     PreviewLive,
     ProjectLive,
+    ReleaseApprovalsLive,
+    ReleaseLive,
     RunLive,
     SettingsLive,
     StageLive
@@ -47,7 +50,10 @@ defmodule PumphouseWeb.Access do
       "approve" => :developer,
       "reject" => :developer
     },
-    PreviewLive => %{"approve" => :developer, "reject" => :developer},
+    PreviewLive => %{"approve" => :developer, "reject" => :developer, "wake" => :developer},
+    ReleaseLive => %{"retry" => :developer},
+    ReleaseApprovalsLive => %{"approve" => :developer},
+    EnvironmentLive => %{"wake" => :developer, "rollback" => :developer},
     StageLive => %{"approve" => :developer, "reject" => :developer},
     RunLive => %{"instruct" => :developer, "continue" => :developer, "stop" => :developer}
   }

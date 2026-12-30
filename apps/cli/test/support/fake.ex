@@ -21,6 +21,8 @@ defmodule Cli.Fake do
           app: :healthy,
           active_runs: 0,
           runs_stop_after: 0,
+          # The sites of each project that are not healthy.
+          unhealthy: %{},
           projects: %{},
           failures: 0,
           replicas: %{
@@ -113,8 +115,13 @@ defmodule Cli.Fake do
     do: {{500, %{}}, state}
 
   defp answer("app", "PATCH", ["api", "installation"], body, state) do
-    %{"runs" => "stopped"} = JSON.decode!(body)
-    {{200, installation(state)}, %{state | log: [:runs_stopped | state.log]}}
+    event =
+      case JSON.decode!(body) do
+        %{"state" => "going_offline"} -> :runs_stopped
+        %{"state" => "coming_back"} -> :came_back
+      end
+
+    {{200, installation(state)}, %{state | log: [event | state.log]}}
   end
 
   defp answer("app", "GET", ["api", "installation"], _body, state) do
@@ -149,6 +156,7 @@ defmodule Cli.Fake do
           name: name,
           state: project_state,
           unhealthy_previews: [],
+          unhealthy_sites: Map.get(state.unhealthy, name, []),
           error: if(project_state == :deleting and state.failures > 0, do: "GitHub answered 500")
         }
       end

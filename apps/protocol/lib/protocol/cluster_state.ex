@@ -9,7 +9,7 @@ defmodule Protocol.ClusterState do
 end
 
 defmodule Protocol.ClusterState.Project do
-  @moduledoc "One project, and the previews that it should have."
+  @moduledoc "One project, and the sites that it should have."
   use Protocol.Message
 
   message do
@@ -17,9 +17,28 @@ defmodule Protocol.ClusterState.Project do
     field :repo_id, Types.id()
     field :deleting, :boolean
     field :size, {:enum, [:small, :medium, :large, :extra_large]}
+    # Only production can have more than one pod.
+    field :replicas, {:integer, 1..5}
+    field :staging, {:message, Protocol.ClusterState.Site}, optional: true
+    field :production, {:message, Protocol.ClusterState.Site}, optional: true
     field :previews, {:list, {:message, Protocol.ClusterState.Preview}, 1000}
     # These changes are closed, and their preview images still have to be deleted.
     field :closed, {:list, {:format, 6, ~r/\A[0-9]{4,6}\z/}, 1000}
+  end
+end
+
+defmodule Protocol.ClusterState.Site do
+  @moduledoc """
+  A staging or production site and the exact image that it should run. The deployment's ID starts
+  a new rollout even if the image is the same, and tells the app which one a report is about.
+  """
+  use Protocol.Message
+
+  message do
+    field :deployment, Types.id()
+    field :digest, Types.digest()
+    field :health_path, Types.health_path()
+    field :asleep, :boolean
   end
 end
 
@@ -31,6 +50,7 @@ defmodule Protocol.ClusterState.Preview do
     field :change, Types.change()
     field :digest, Types.digest()
     field :health_path, Types.health_path()
+    field :asleep, :boolean
   end
 end
 
@@ -53,6 +73,7 @@ defmodule Protocol.ClusterReport do
   message do
     field :projects, {:list, {:message, Protocol.ClusterReport.Project}, 1000}
     field :previews, {:list, {:message, Protocol.ClusterReport.Preview}, 1000}
+    field :sites, {:list, {:message, Protocol.ClusterReport.Site}, 2000}
     field :runs, {:list, {:message, Protocol.ClusterReport.Run}, 1000}
   end
 end
@@ -77,7 +98,20 @@ defmodule Protocol.ClusterReport.Preview do
     field :project, Types.project()
     field :change, Types.change()
     field :digest, Types.digest(), optional: true
-    field :state, {:enum, [:pending, :healthy, :failed, :removed]}
+    field :state, {:enum, [:pending, :healthy, :failed, :asleep, :removed]}
+    field :error, Types.error(), optional: true
+  end
+end
+
+defmodule Protocol.ClusterReport.Site do
+  @moduledoc "How one deployment to staging or production is doing."
+  use Protocol.Message
+
+  message do
+    field :project, Types.project()
+    field :environment, {:enum, [:staging, :production]}
+    field :deployment, Types.id()
+    field :state, {:enum, [:pending, :healthy, :failed, :asleep]}
     field :error, Types.error(), optional: true
   end
 end

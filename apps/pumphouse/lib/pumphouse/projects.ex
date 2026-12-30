@@ -129,14 +129,14 @@ defmodule Pumphouse.Projects do
   def set_limits(
         %Actor{role: :owner, person: person},
         %Project{id: id} = project,
-        %{monthly_microdollars: _, active_runs: _, site_size: _} = new
+        %{monthly_microdollars: _, active_runs: _, site_size: _, replicas: _} = new
       ) do
     {:ok, _} =
       Repo.transact(fn ->
         before = limits(project)
 
         changes =
-          for field <- [:monthly_microdollars, :active_runs, :site_size],
+          for field <- [:monthly_microdollars, :active_runs, :site_size, :replicas],
               Map.fetch!(before, field) != Map.fetch!(new, field),
               do:
                 "#{limit_name(field)} from #{limit_value(field, Map.fetch!(before, field))} " <>
@@ -163,9 +163,11 @@ defmodule Pumphouse.Projects do
   defp limit_name(:monthly_microdollars), do: "Monthly spending"
   defp limit_name(:active_runs), do: "Active runs"
   defp limit_name(:site_size), do: "Site size"
+  defp limit_name(:replicas), do: "Production copies"
 
   defp limit_value(:monthly_microdollars, value), do: "$" <> dollars(value)
   defp limit_value(:active_runs, value), do: Integer.to_string(value)
+  defp limit_value(:replicas, value), do: Integer.to_string(value)
   defp limit_value(:site_size, value), do: value |> Atom.to_string() |> String.replace("_", " ")
 
   def dollars(microdollars) when is_integer(microdollars),

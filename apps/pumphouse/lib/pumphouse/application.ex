@@ -26,5 +26,6 @@ defmodule Pumphouse.Application do
   defp catch_up do
     Pumphouse.Projects.upgrade_workflows()
     Pumphouse.Changes.sync_all()
+    Pumphouse.Releases.sync_all()
   end
 end
