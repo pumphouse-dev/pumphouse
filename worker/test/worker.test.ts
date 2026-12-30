@@ -4,6 +4,7 @@ import { convertV4MiniflareOptions, Miniflare, Response, type Request } from "mi
 
 const SECRET = "the-real-secret";
 let origin: Request[] = [];
+let answer = () => new Response("from the origin");
 let worker: Miniflare;
 
 before(async () => {
@@ -16,7 +17,7 @@ before(async () => {
     // This stands in for the tunnel.
     outboundService: (request: Request) => {
       origin.push(request);
-      return new Response("from the origin");
+      return answer();
     },
   }));
   await worker.ready;
@@ -31,6 +32,7 @@ async function setting(value: string | null) {
 
 beforeEach(async () => {
   origin = [];
+  answer = () => new Response("from the origin");
   await setting("online");
 });
 
@@ -105,4 +107,26 @@ test("a request's method, body, and other headers arrive unchanged", async () =>
   assert.equal(await origin[0]?.text(), "a=1");
   assert.equal(origin[0]?.headers.get("cookie"), "a=b");
   assert.equal(origin[0]?.headers.get("origin"), "https://app.example.com");
+});
+
+const html = { "content-type": "text/html; charset=utf-8" };
+
+test("Cloudflare is told not to change any site's pages", async () => {
+  answer = () => new Response("<p>page</p>", { status: 404, headers: { ...html, "cache-control": "no-store", "x-kept": "yes" } });
+  for (const host of ["app", "shop--0042"]) {
+    const response = await get(`https://${host}.example.com/`);
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get("cache-control"), "no-store, no-transform");
+    assert.equal(response.headers.get("x-kept"), "yes");
+    assert.equal(await response.text(), "<p>page</p>");
+  }
+  answer = () => new Response("<p>page</p>", { headers: html });
+  assert.equal((await get("https://shop.example.com/")).headers.get("cache-control"), "no-transform");
+  await setting("offline");
+  assert.equal((await get("https://shop.example.com/")).headers.get("cache-control"), "no-store, no-transform");
+});
+
+test("anything that is not a page keeps its headers", async () => {
+  answer = () => new Response("a{}", { headers: { "content-type": "text/css", "cache-control": "max-age=60" } });
+  assert.equal((await get("https://app.example.com/assets/app.css")).headers.get("cache-control"), "max-age=60");
 });

@@ -39,6 +39,14 @@ function offline(method: string): Response {
   });
 }
 
+// Without this, Cloudflare adds its analytics script to the pages of every site.
+function asWritten(response: Response): Response {
+  if (!response.headers.get("content-type")?.startsWith("text/html")) return response;
+  const page = new Response(response.body, response);
+  page.headers.append("cache-control", "no-transform");
+  return page;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -52,7 +60,7 @@ export default {
       url.protocol = "https:";
       return redirect(url);
     }
-    if (!(await isOnline(env))) return offline(request.method);
+    if (!(await isOnline(env))) return asWritten(offline(request.method));
 
     const headers = new Headers(request.headers);
     headers.delete(SECRET_HEADER);
@@ -61,6 +69,6 @@ export default {
       headers.set(SECRET_HEADER, env.WORKER_SECRET);
       headers.set(ADDRESS_HEADER, request.headers.get("cf-connecting-ip") ?? "unknown");
     }
-    return fetch(new Request(request, { headers, redirect: "manual" }));
+    return asWritten(await fetch(new Request(request, { headers, redirect: "manual" })));
   },
 } satisfies ExportedHandler<Env>;

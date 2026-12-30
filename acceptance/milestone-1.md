@@ -71,8 +71,8 @@ What differed from the steps:
 - The captcha passed without any action, so nobody has tried it as a challenge.
 - The installation went offline and back before the idle day, so that the day after is a full one.
 
-Problems found, none of which stopped a step:
+Problems found, none of which stopped a step. All three are fixed in the commits after `bcb85ea`, which take effect with the next `make up`:
 
 - A click on **Accept the intent** right after the page loads can be lost without a message, because the button works only once the page has connected.
 - The box for telling the agent something keeps its text after it is sent, so the same instruction is easy to send twice.
-- Cloudflare adds its analytics script to the app's pages. The content security policy blocks it, which leaves an error in the console on every page.
+- Cloudflare adds its analytics script to every site's pages. In the app, the content security policy blocks it and leaves an error in the console. In previews, nothing blocks it.
