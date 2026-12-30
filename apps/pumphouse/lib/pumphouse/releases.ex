@@ -517,8 +517,10 @@ defmodule Pumphouse.Releases do
       |> transition(:staging_healthy, [])
       |> history("Release #{release.number} is healthy in staging")
 
-    # The first release holds only the starter project, so there is nothing to approve.
-    if release.number == 1, do: deploy(release, :production, :automatic, nil)
+    # The starter project has nothing to approve. The first release of a project from before there
+    # were releases contains a change, so it waits like any other.
+    if release.number == 1 and own_changes(release) == [],
+      do: deploy(release, :production, :automatic, nil)
   end
 
   defp deployed(%Deployment{kind: :staging, release: release} = deployment, :failed, error) do

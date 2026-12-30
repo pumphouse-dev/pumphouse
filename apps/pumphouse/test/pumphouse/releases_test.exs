@@ -49,6 +49,21 @@ defmodule Pumphouse.ReleasesTest do
              actions(project)
   end
 
+  test "the first release of a project from before there were releases waits for an approval" do
+    project = project()
+    Repo.delete_all(Release)
+    Repo.update_all(Projects.Project, set: [next_release: 1])
+    merge_change(project, %{"a.py" => "1"})
+    release = reaches_staging(project)
+    assert %{number: 1, state: :waiting} = release
+    assert %{production: nil} = desired()
+    assert [%{id: id}] = Inbox.releases()
+    assert id == release.id
+    assert list(release) == "0001"
+    assert %{state: :live} = goes_live(project)
+    assert {:error, _nothing} = Releases.rollback_target(project)
+  end
+
   test "a merge creates a release, staging runs it, and production gets the same image only after an approval" do
     project = live_project()
     change = merge_change(project, %{"a.py" => "1"})
