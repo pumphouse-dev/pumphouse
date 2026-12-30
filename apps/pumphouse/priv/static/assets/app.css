@@ -61,6 +61,9 @@ main.wide { max-width: 72rem; }
 .panel { border: 1px solid var(--line); border-radius: 8px; background: var(--raised); padding: 1.25rem; margin: 1.5rem 0; }
 .panel > :last-child { margin-bottom: 0; }
 .panel h2 { margin-top: 0; }
+.collisions { border-color: var(--bad); }
+.collisions h2 .icon { color: var(--bad); }
+.collisions ul { padding-left: 1.25rem; }
 .write { display: grid; gap: 0.625rem; justify-items: start; margin: 0 0 1rem; }
 .write label { font-weight: 500; }
 .write p { margin: 0; }

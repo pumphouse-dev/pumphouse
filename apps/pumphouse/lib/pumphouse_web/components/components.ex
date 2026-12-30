@@ -178,7 +178,33 @@ defmodule PumphouseWeb.Components do
   def stage_name(:code), do: "Code"
   def stage_name(stage), do: gate_name(stage)
 
+  attr :collisions, :map,
+    required: true,
+    doc: "Change numbers, each with the paths that it shares"
+
+  attr :project, :map, required: true
+
+  def collisions(assigns) do
+    ~H"""
+    <section :if={@collisions != %{}} class="panel collisions" aria-label="Overlapping changes">
+      <h2><.icon name="fail" /> Other open changes touch the same files</h2>
+      <ul>
+        <li :for={{number, paths} <- Enum.sort(@collisions)}>
+          <.link navigate={"/projects/#{@project.name}/changes/#{Change.label(number)}"}>
+            Change <code>{Change.label(number)}</code>
+          </.link>
+          <ul>
+            <li :for={path <- Enum.take(paths, 20)}><code><.untrusted text={path} /></code></li>
+            <li :if={length(paths) > 20} class="muted">and {length(paths) - 20} more</li>
+          </ul>
+        </li>
+      </ul>
+    </section>
+    """
+  end
+
   attr :changes, :list, required: true
+  attr :collisions, :map, required: true
   attr :project, :map, required: true
 
   def change_list(assigns) do
@@ -192,6 +218,9 @@ defmodule PumphouseWeb.Components do
         </.link>
         <.badge :if={gate = waiting_gate(change)} tone={:action}>
           {gate_name(gate)} needs a decision
+        </.badge>
+        <.badge :if={others = @collisions[change.number]} tone={:bad}>
+          Overlaps {Enum.map_join(Enum.sort(Map.keys(others)), ", ", &Change.label/1)}
         </.badge>
         <.preview_badge :if={change.preview} preview={change.preview} />
       </li>

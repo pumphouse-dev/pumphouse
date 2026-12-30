@@ -1,11 +1,13 @@
 defmodule PumphouseWeb.ChangeLive do
   use PumphouseWeb, :live_view
   alias Pumphouse.{Changes, CI, Config, Events, Projects, Runs}
+  alias Pumphouse.Changes.Collisions
   alias PumphouseWeb.Load
 
   def mount(params, _session, socket) do
     Load.change(socket, params, fn socket, change ->
-      if connected?(socket), do: Events.subscribe(Events.change(change.id))
+      # A push to another change can start or end a collision with this one.
+      if connected?(socket), do: Events.subscribe(Events.project(change.project_id))
       load(socket, change)
     end)
   end
@@ -17,6 +19,7 @@ defmodule PumphouseWeb.ChangeLive do
       runs: Runs.list(change),
       ci: CI.result(change),
       comments: Changes.comments(change),
+      collisions: Collisions.of(change),
       page_title: "#{Change.label(change)} #{change.title}"
     )
   end
@@ -60,6 +63,7 @@ defmodule PumphouseWeb.ChangeLive do
           navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}" <> "/#{gate}"}
         >Review the {String.downcase(gate_name(gate))}</.link>
       </p>
+      <.collisions collisions={@collisions} project={@project} />
       <section class="panel" aria-label="Agent">
         <.agent run={List.first(@runs)} change={@change} project={@project} can_act={@can_act} />
         <.write_box
@@ -148,11 +152,13 @@ end
 defmodule PumphouseWeb.StageLive do
   use PumphouseWeb, :live_view
   alias Pumphouse.{Changes, Events, Runs}
+  alias Pumphouse.Changes.Collisions
   alias PumphouseWeb.Load
 
   def mount(params, _session, socket) do
     Load.change(socket, params, fn socket, change ->
-      if connected?(socket), do: Events.subscribe(Events.change(change.id))
+      # A push to another change can start or end a collision with this one.
+      if connected?(socket), do: Events.subscribe(Events.project(change.project_id))
       load(socket, change)
     end)
   end
@@ -169,6 +175,7 @@ defmodule PumphouseWeb.StageLive do
       gate: gate.state,
       text: Change.stage_text(change, stage),
       running: Runs.active(change) != nil,
+      collisions: if(stage == :build, do: Collisions.of(change), else: %{}),
       page_title: "#{gate_name(stage)} #{Change.label(change)}"
     )
   end
@@ -220,6 +227,7 @@ defmodule PumphouseWeb.StageLive do
       crumbs={Load.crumbs(@change, [{gate_name(@stage), @stage}])}
     >
       <.gates change={@change} project={@project} />
+      <.collisions collisions={@collisions} project={@project} />
       <p :if={!@text} class="muted">The agent has not written this file yet.</p>
       <.markdown :if={@text} text={@text} />
       <p :if={@change.head_commit} class="muted">
