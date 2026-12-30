@@ -72,7 +72,7 @@ for (const value of ["offline", null, "", "something else"]) {
       const response = await get(`https://${host}.example.com/some/page`);
       assert.equal(response.status, 503);
       assert.equal(response.headers.get("location"), null);
-      assert.match(await response.text(), /This site is offline/);
+      assert.match(await response.text(), /This site is currently offline/);
     }
     assert.equal(origin.length, 0);
   });
