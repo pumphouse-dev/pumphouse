@@ -378,7 +378,7 @@ defmodule Pumphouse.GitHub.Client do
          {:ok, tree} <- create_tree(repo, main, %{file => {"100644", text}}),
          {:ok, commit} <- create_commit(repo, tree, [main], "Upgrade the shared CI workflow"),
          :ok <- set_branch(repo, @upgrade_branch, commit),
-         {:ok, 201, _} <- report_ready(repo, commit),
+         :ok <- report_ready(repo, commit, true),
          {:ok, 200, _} <-
            call(:patch, path(repo) <> "/git/refs/heads/main", :installation,
              json: %{sha: commit, force: false}
@@ -409,15 +409,40 @@ defmodule Pumphouse.GitHub.Client do
     end
   end
 
-  defp report_ready(repo, commit) do
+  # GitHub counts the latest report for a commit, so another one replaces it.
+  @impl true
+  def report_ready(repo, commit, ready?) do
     body = %{
       name: "pumphouse/ready",
       head_sha: commit,
       status: "completed",
-      conclusion: "success"
+      conclusion: if(ready?, do: "success", else: "failure")
     }
 
-    call(:post, path(repo) <> "/check-runs", :installation, json: body)
+    case call(:post, path(repo) <> "/check-runs", :installation, json: body) do
+      {:ok, 201, _} -> :ok
+      other -> failure(other)
+    end
+  end
+
+  @impl true
+  def merge_commit(repo, number) do
+    case call(:get, path(repo) <> "/pulls/#{number}", :installation) do
+      {:ok, 200, %{"merged" => true, "merge_commit_sha" => commit}} -> {:ok, commit}
+      {:ok, 200, %{"merged" => false}} -> {:ok, nil}
+      other -> failure(other)
+    end
+  end
+
+  @impl true
+  def merge_pull(repo, number, commit) do
+    body = %{merge_method: "rebase", sha: commit}
+
+    case call(:put, path(repo) <> "/pulls/#{number}/merge", :installation, json: body) do
+      {:ok, 200, %{"merged" => true, "sha" => merged}} -> {:ok, merged}
+      {:ok, status, %{"message" => why}} when status in [403, 405, 409, 422] -> {:refused, why}
+      other -> failure(other)
+    end
   end
 
   defp set_branch(repo, branch, commit) do

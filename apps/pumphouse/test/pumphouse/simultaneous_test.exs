@@ -123,6 +123,27 @@ defmodule Pumphouse.SimultaneousTest do
     end)
   end
 
+  test "a change merges once, however many jobs try" do
+    {project, change} =
+      unboxed(fn ->
+        project = project()
+
+        change =
+          project |> change_with_pull() |> ci_passes() |> review_finishes() |> approve_all()
+
+        {project, change}
+      end)
+
+    job = %Oban.Job{args: %{"project_id" => project.id}}
+    together(for _ <- 1..4, do: fn -> Changes.Merge.perform(job) end)
+
+    unboxed(fn ->
+      assert reload(change).state == :merged
+      assert history(change, "Merged the change") == 1
+      assert history(change, "GitHub refused the merge") == 0
+    end)
+  end
+
   test "of the people who stop a run, one is recorded" do
     {change, run, people} =
       unboxed(fn ->

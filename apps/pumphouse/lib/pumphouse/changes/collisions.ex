@@ -15,9 +15,11 @@ defmodule Pumphouse.Changes.Collisions do
         join: theirs in ChangeFile,
         on: theirs.path == mine.path and theirs.change_id != mine.change_id,
         join: c in Change,
-        on: c.id == mine.change_id and c.project_id == ^id and c.state == :open,
+        on: c.id == mine.change_id and c.project_id == ^id and c.state in [:open, :merging],
         join: other in Change,
-        on: other.id == theirs.change_id and other.project_id == ^id and other.state == :open,
+        on:
+          other.id == theirs.change_id and other.project_id == ^id and
+            other.state in [:open, :merging],
         order_by: [other.number, mine.path],
         select: {c.number, other.number, mine.path}
     )

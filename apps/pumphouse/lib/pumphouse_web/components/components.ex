@@ -176,7 +176,6 @@ defmodule PumphouseWeb.Components do
   defp failure_name(:preview), do: "The preview of the latest commit failed"
 
   attr :change, :map, required: true
-  attr :project, :map, required: true
 
   @doc "A change's five gates in order. Only a gate that waits for a person is bright."
   def gates(assigns) do
@@ -191,16 +190,118 @@ defmodule PumphouseWeb.Components do
     <ol class="gates" aria-label="Gates">
       <li :for={gate <- @gates} class={gate.state}>
         <span class="valve" aria-hidden="true"></span>
-        <.link
-          :if={gate.name in [:intent, :spec, :build]}
-          navigate={"/projects/#{@project.name}/changes/#{Change.label(@change)}/#{gate.name}"}
-        >{gate_name(gate.name)}</.link>
-        <span :if={gate.name in [:test, :pull_request]}>{gate_name(gate.name)}</span>
+        <.link navigate={gate_path(@change, gate.name)}>{gate_name(gate.name)}</.link>
         <small>{gate_state(gate.state)}</small>
       </li>
     </ol>
     """
   end
+
+  @doc "The page where people decide on a gate. The change's project must be loaded."
+  def gate_path(%Change{project: %{name: name}} = change, gate) do
+    path = "/projects/#{name}/changes/#{Change.label(change)}"
+
+    case gate do
+      :test -> path <> "/preview"
+      :pull_request -> path <> "#pull-request"
+      stage when stage in [:intent, :spec, :build] -> "#{path}/#{stage}"
+    end
+  end
+
+  def review_label(:test), do: "Try the preview"
+  def review_label(gate), do: "Review the #{String.downcase(gate_name(gate))}"
+
+  attr :commit, :string, required: true
+  attr :label, :string, required: true
+
+  @doc "Approves or rejects a gate for the commit that this page shows."
+  def decide(assigns) do
+    ~H"""
+    <section class="panel decide" aria-label="Decision">
+      <button
+        class="button primary"
+        phx-click="approve"
+        phx-value-commit={@commit}
+        phx-disable-with="Approving"
+      >{@label}</button>
+      <form id="reject" phx-submit="reject" class="write">
+        <input type="hidden" name="commit" value={@commit} />
+        <label for="reject-text">Or say what should change</label>
+        <textarea id="reject-text" name="text" rows="3" maxlength="20000" required></textarea>
+        <button class="button" type="submit" phx-disable-with="Sending">Reject and send to the agent</button>
+      </form>
+      <.public_notice />
+    </section>
+    """
+  end
+
+  attr :checks, :list, required: true, doc: "What Pumphouse.Changes.Checks says is missing"
+
+  def missing(assigns) do
+    ~H"""
+    <p :if={@checks != []} class="muted">
+      <.icon name="wait" />
+      The latest commit still needs {Enum.map_join(@checks, ", ", &check_name/1)}.
+    </p>
+    """
+  end
+
+  defp check_name(:pull), do: "an open pull request"
+  defp check_name(:ci), do: "CI to pass"
+  defp check_name(:preview), do: "a working preview"
+  defp check_name(:review), do: "a completed review"
+  defp check_name(:fix_pass), do: "the fixes for the first review"
+
+  attr :change, :map, required: true
+
+  @doc "Where a change is on its way into main, once every gate is approved."
+  def merge_state(assigns) do
+    assigns =
+      assign(assigns, approved?: Enum.all?(assigns.change.gates, &(&1.state == :approved)))
+
+    ~H"""
+    <p :if={@change.state == :open and @approved?} role="status">
+      <.badge tone={:busy}>Waiting to merge</.badge>
+    </p>
+    <p :if={@change.state == :merging} role="status">
+      <.badge tone={:busy}>Being merged</.badge>
+    </p>
+    <p :if={@change.state == :merged}>
+      <.badge tone={:muted}>Merged</.badge>
+      Commit <code>{String.slice(@change.merged_commit, 0, 7)}</code> on main
+    </p>
+    <p :if={@change.merge_error} class="error">
+      <.icon name="fail" /> The last attempt to merge failed. Pumphouse keeps trying.
+      GitHub said: <.untrusted text={@change.merge_error} />
+    </p>
+    """
+  end
+
+  attr :findings, :list, required: true
+
+  @doc "What a review found, most severe first. The text comes from an agent."
+  def findings(assigns) do
+    ~H"""
+    <p :if={@findings == []} class="muted">The review found nothing.</p>
+    <ol :if={@findings != []} class="findings">
+      <li :for={finding <- @findings} class={finding.severity}>
+        <p>
+          <strong class="severity">{severity_name(finding.severity)}</strong>
+          <.untrusted text={finding.summary} />
+        </p>
+        <code><.untrusted text={place(finding)} /></code>
+        <p class="detail"><.untrusted text={finding.detail} /></p>
+      </li>
+    </ol>
+    """
+  end
+
+  defp severity_name(:major), do: "Major"
+  defp severity_name(:moderate), do: "Moderate"
+  defp severity_name(:minor), do: "Minor"
+
+  defp place(%{path: path, line: nil}), do: path
+  defp place(%{path: path, line: line}), do: "#{path}:#{line}"
 
   def gate_name(:intent), do: "Intent"
   def gate_name(:spec), do: "Spec"
@@ -254,7 +355,9 @@ defmodule PumphouseWeb.Components do
           <code>{Change.label(change)}</code>
           <span class="grow"><.untrusted text={change.title} /></span>
         </.link>
-        <.badge :if={gate = waiting_gate(change)} tone={:action}>
+        <.badge :if={change.state == :merging} tone={:busy}>Being merged</.badge>
+        <.badge :if={change.state == :merged} tone={:muted}>Merged</.badge>
+        <.badge :if={gate = change.state == :open && waiting_gate(change)} tone={:action}>
           {gate_name(gate)} needs a decision
         </.badge>
         <.badge :if={others = @collisions[change.number]} tone={:bad}>

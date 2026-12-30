@@ -11,6 +11,7 @@ defmodule PumphouseWeb.Access do
     InboxLive,
     InvitationsLive,
     NewProjectLive,
+    PreviewLive,
     ProjectLive,
     RunLive,
     SettingsLive,
@@ -41,8 +42,11 @@ defmodule PumphouseWeb.Access do
       "continue" => :developer,
       "stop" => :developer,
       "send_failure" => :developer,
-      "rerun" => :developer
+      "rerun" => :developer,
+      "approve" => :developer,
+      "reject" => :developer
     },
+    PreviewLive => %{"approve" => :developer, "reject" => :developer},
     StageLive => %{"approve" => :developer, "reject" => :developer},
     RunLive => %{"instruct" => :developer, "continue" => :developer, "stop" => :developer}
   }

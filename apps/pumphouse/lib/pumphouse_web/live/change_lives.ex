@@ -1,7 +1,7 @@
 defmodule PumphouseWeb.ChangeLive do
   use PumphouseWeb, :live_view
-  alias Pumphouse.{Changes, CI, Config, Events, Projects, Runs}
-  alias Pumphouse.Changes.{Collisions, Failure}
+  alias Pumphouse.{Changes, CI, Config, Events, Projects, Reviews, Runs}
+  alias Pumphouse.Changes.{Checks, Collisions, Failure}
   alias PumphouseWeb.Load
 
   def mount(params, _session, socket) do
@@ -16,9 +16,12 @@ defmodule PumphouseWeb.ChangeLive do
     assign(socket,
       change: change,
       project: change.project,
+      gate: if(change.state == :open, do: Change.waiting_gate(change)),
       runs: Runs.list(change),
       ci: CI.result(change),
       failure: Failure.of(change),
+      missing: Checks.missing(change),
+      review: Reviews.current(change),
       comments: Changes.comments(change),
       collisions: Collisions.of(change),
       page_title: "#{Change.label(change)} #{change.title}"
@@ -36,6 +39,9 @@ defmodule PumphouseWeb.ChangeLive do
     do: act(socket, &Changes.instruct(&1, &2, text), &Load.reset_form(&1, "instruct"))
 
   def handle_event("continue", _params, socket), do: act(socket, &Changes.continue/2)
+
+  def handle_event(event, params, socket) when event in ["approve", "reject"],
+    do: Load.decide(socket, event, :pull_request, params)
 
   def handle_event("send_failure", %{"commit" => commit}, socket) when is_binary(commit),
     do: act(socket, &Changes.send_failure(&1, &2, commit))
@@ -62,12 +68,10 @@ defmodule PumphouseWeb.ChangeLive do
       <div class="title">
         <h1><code>{Change.label(@change)}</code> <.untrusted text={@change.title} /></h1>
       </div>
-      <.gates change={@change} project={@project} />
-      <p :if={gate = waiting_gate(@change)} class="next">
-        <.link
-          class="button primary"
-          navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}" <> "/#{gate}"}
-        >Review the {String.downcase(gate_name(gate))}</.link>
+      <.gates change={@change} />
+      <.merge_state change={@change} />
+      <p :if={@gate not in [nil, :pull_request]} class="next">
+        <.link class="button primary" navigate={gate_path(@change, @gate)}>{review_label(@gate)}</.link>
       </p>
       <.collisions collisions={@collisions} project={@project} />
       <section class="panel" aria-label="Agent">
@@ -113,6 +117,16 @@ defmodule PumphouseWeb.ChangeLive do
           </li>
         </ul>
       </section>
+      <section :if={@change.pull_state == :open} id="pull-request">
+        <h2>Review</h2>
+        <.missing checks={@missing} />
+        <.findings :if={@review} findings={@review.findings} />
+        <.decide
+          :if={@can_act and @gate == :pull_request}
+          commit={@change.head_commit}
+          label="Approve the pull request"
+        />
+      </section>
       <section>
         <h2>Files</h2>
         <p :if={!Enum.any?(@change.files, & &1.changed)} class="muted">
@@ -122,6 +136,7 @@ defmodule PumphouseWeb.ChangeLive do
       </section>
       <nav class="tabs" aria-label="Change">
         <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/runs"}>All runs</.link>
+        <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/reviews"}>Reviews</.link>
         <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/approvals"}>Approvals</.link>
         <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/comments"}>
           Comments ({length(@comments)})
@@ -174,7 +189,6 @@ defmodule PumphouseWeb.StageLive do
     end)
   end
 
-  # The commit in the page is the one that an approval names, so a page that is out of date cannot approve something newer.
   defp load(socket, change) do
     stage = socket.assigns.live_action
     gate = Enum.find(change.gates, &(&1.name == stage))
@@ -198,46 +212,8 @@ defmodule PumphouseWeb.StageLive do
     end
   end
 
-  def handle_event("approve", %{"commit" => commit}, socket) when is_binary(commit) do
-    decided(
-      socket,
-      Changes.approve(socket.assigns.actor, socket.assigns.change, socket.assigns.stage, commit)
-    )
-  end
-
-  def handle_event("reject", %{"commit" => commit, "text" => comment}, socket)
-      when is_binary(commit) and is_binary(comment) do
-    decided(
-      socket,
-      Changes.reject(
-        socket.assigns.actor,
-        socket.assigns.change,
-        socket.assigns.stage,
-        commit,
-        comment
-      )
-    )
-  end
-
-  defp decided(socket, {:ok, decision}) do
-    socket =
-      if decision == :rebasing,
-        do:
-          put_flash(
-            socket,
-            :info,
-            "The branch is being moved onto the latest main. Your approval counts once that is done, unless main has changed the same files."
-          ),
-        else: socket
-
-    {:noreply,
-     push_navigate(socket,
-       to:
-         ~p"/projects/#{socket.assigns.project.name}/changes/#{Change.label(socket.assigns.change)}"
-     )}
-  end
-
-  defp decided(socket, {:error, reason}), do: {:noreply, Load.refused(socket, reason)}
+  def handle_event(event, params, socket) when event in ["approve", "reject"],
+    do: Load.decide(socket, event, socket.assigns.stage, params)
 
   def render(assigns) do
     ~H"""
@@ -247,28 +223,18 @@ defmodule PumphouseWeb.StageLive do
       connected={@connected}
       crumbs={Load.crumbs(@change, [{gate_name(@stage), @stage}])}
     >
-      <.gates change={@change} project={@project} />
+      <.gates change={@change} />
       <.collisions collisions={@collisions} project={@project} />
       <p :if={!@text} class="muted">The agent has not written this file yet.</p>
       <.markdown :if={@text} text={@text} />
       <p :if={@change.head_commit} class="muted">
         At commit <code>{String.slice(@change.head_commit, 0, 7)}</code>
       </p>
-      <section :if={@can_act and @gate == :waiting and not @running} class="panel decide">
-        <button
-          class="button primary"
-          phx-click="approve"
-          phx-value-commit={@change.head_commit}
-          phx-disable-with="Approving"
-        >{approve_label(@stage)}</button>
-        <form id="reject" phx-submit="reject" class="write">
-          <input type="hidden" name="commit" value={@change.head_commit} />
-          <label for="reject-text">Or say what should change</label>
-          <textarea id="reject-text" name="text" rows="3" maxlength="20000" required></textarea>
-          <button class="button" type="submit" phx-disable-with="Sending">Reject and send to the agent</button>
-        </form>
-        <.public_notice />
-      </section>
+      <.decide
+        :if={@can_act and @gate == :waiting and not @running}
+        commit={@change.head_commit}
+        label={approve_label(@stage)}
+      />
       <p :if={@gate == :waiting and @running} class="muted">
         The agent is working on this change. You can decide once it finishes.
       </p>
@@ -389,22 +355,32 @@ end
 defmodule PumphouseWeb.PreviewLive do
   use PumphouseWeb, :live_view
   alias Pumphouse.{Config, Events}
+  alias Pumphouse.Changes.Checks
   alias PumphouseWeb.Load
 
   def mount(params, _session, socket) do
     Load.change(socket, params, fn socket, change ->
       if connected?(socket), do: Events.subscribe(Events.change(change.id))
       host = Config.preview_host(Config.get(), change.project.name, Change.label(change))
-      assign(socket, change: change, host: host, page_title: "Preview #{Change.label(change)}")
+
+      socket
+      |> assign(host: host, page_title: "Preview #{Change.label(change)}")
+      |> load(change)
     end)
   end
+
+  defp load(socket, change),
+    do: assign(socket, change: change, missing: Checks.missing(change))
 
   def handle_info(:changed, socket) do
     case Load.reload(socket.assigns.change) do
       nil -> {:noreply, push_navigate(socket, to: ~p"/projects")}
-      change -> {:noreply, assign(socket, change: change)}
+      change -> {:noreply, load(socket, change)}
     end
   end
+
+  def handle_event(event, params, socket) when event in ["approve", "reject"],
+    do: Load.decide(socket, event, :test, params)
 
   def render(assigns) do
     ~H"""
@@ -430,8 +406,14 @@ defmodule PumphouseWeb.PreviewLive do
         </p>
         <pre :if={@change.preview.error} class="error"><.untrusted text={@change.preview.error} terminal /></pre>
         <p :if={@change.preview.digest} class="muted">Image <code>{@change.preview.digest}</code></p>
-        <.public_notice />
       </div>
+      <.missing :if={@change.state == :open and @change.pull_number} checks={@missing} />
+      <.decide
+        :if={@can_act and @change.state == :open and waiting_gate(@change) == :test}
+        commit={@change.head_commit}
+        label="Accept the preview"
+      />
+      <.public_notice :if={@change.preview} />
     </.page>
     """
   end

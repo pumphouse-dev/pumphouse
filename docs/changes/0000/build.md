@@ -56,6 +56,8 @@ A bypass covers every rule in its ruleset, and runner tokens act as the App. The
 
 Runner tokens are limited to one repo and to the Contents permission, so the app itself opens the pull request when a runner reports that its checks passed. Runner tokens have neither the Checks nor the Commit statuses permission, so a stolen token cannot report `pumphouse/ready`, and the second ruleset refuses to move `main` to a commit that has not passed it. Pumphouse treats any push to a change's branch that it did not expect as an ordinary push, which reopens gates.
 
+A runner token can move `main` to a commit that has passed, because GitHub takes it for the App. Pumphouse therefore reports `pumphouse/ready` only when it is about to merge a fully approved commit, and takes the report back if GitHub refuses the merge.
+
 ### Data model
 
 All tables are in one SQLite database. History is append-only.
@@ -105,12 +107,12 @@ installation.example.yaml         Domain, owner, model, tier, prices, budget ale
   project-ci.yml                  Shared workflow called by every project
 
 apps/protocol/lib/protocol/       Structs and validation for machine endpoints
-  run.ex, run_event.ex, instruction.ex, cost.ex, ci_result.ex, cluster_state.ex, site_size.ex, installation.ex
+  run.ex, run_event.ex, instruction.ex, finding.ex, cost.ex, ci_result.ex, cluster_state.ex, site_size.ex, installation.ex
 
 apps/pumphouse/lib/pumphouse/     The app's business logic
   accounts/                       People, invitations, sessions, GitHub sign-in, Turnstile
   projects/                       Creation, limits, deletion
-  changes/                        Changes, gates.ex, approvals, comments, collisions, closing
+  changes/                        Changes, gates.ex, branch.ex, checks.ex, failure.ex, merge.ex, approvals, comments, collisions, closing
   runs/                           Scheduler, instructions, tokens, budgets, interruptions
   reviews/                        Fresh review, findings, automatic fix pass
   ci/                             GitHub identity tokens, results, failed checks
@@ -253,6 +255,8 @@ The spending limit applies from the first model call, but it stays at the defaul
 | 3.5 Merging | The pull request gate, `pumphouse/ready`, one merge at a time, and the major finding rule. The merge call names the approved commit. | Merges attempted with each condition missing, including with a runner token, and by another account. Box `B2.9` is repeated for the Test and pull request gates. | `B3.1`, `B3.5`, `B3.8`, `B3.11`, `B3.12`, `B3.13` |
 | 3.6 Review aids | Files outside the plan, and highlighted dependency and configuration files | Both languages, renamed files, and files in subfolders. The reviewing agent's input does not say which files are outside the plan. | `B3.6`, `B3.7` |
 | 3.7 Closing | The four steps in [Closing a change](spec.md#closing-a-change), as retried jobs | Each step fails once and is retried. Closing during a merge is refused. Collision warnings from step 2.4 clear when a change closes. | `B3.16` |
+
+Approved changes merge in the order in which their pull requests were approved. A change that only waits for its own rebase or checks holds up the ones after it, because each merge would send it back to be rebased again. One that needs a person does not. When GitHub refuses a merge, the change's page says why, and Pumphouse tries again every minute.
 
 GitHub's rebase merge always writes new commits, so the commit on `main` differs from the approved one. Pumphouse records both, and uses the commit from GitHub's merge response for the release.
 

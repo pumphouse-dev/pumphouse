@@ -729,19 +729,19 @@ The boxes that are still open need two people, and are covered by the [walkthrou
 
 ### 3. Review
 
-- [ ] A pull request cannot be approved or merged until its latest commit has a completed fresh review.
+- [x] A pull request cannot be approved or merged until its latest commit has a completed fresh review.
 - [x] The first review with findings sends all of them to the build run as one batch, and the fixes are reviewed again, without any action by a person.
 - [x] Findings that remain after the automatic fix pass are shown to the approver, do not block approval, and do not start another build run by themselves.
 - [x] The Test gate cannot be approved until the automatic fix pass and the review after it finish, and a later push reopens it.
-- [ ] A major finding in a review after a clean rebase reopens an approved pull request gate, so the change cannot merge until a developer has seen it.
+- [x] A major finding in a review after a clean rebase reopens an approved pull request gate, so the change cannot merge until a developer has seen it.
 - [ ] The pull request gate lists every changed file that the approved `build.md` does not.
 - [ ] Changes to manifests, lockfiles, and package registry settings are highlighted, in both Python and TypeScript projects.
-- [ ] A pull request that is behind `main` cannot be approved or merged until it is rebased and its tests, preview, and review finish again.
+- [x] A pull request that is behind `main` cannot be approved or merged until it is rebased and its tests, preview, and review finish again.
 - [x] A stage does not start until its branch contains the latest `main`, and a conflicting rebase stops it from starting.
 - [x] When a rebase reopens the Build gate, the branch keeps its code, and the intent and spec stay approved.
-- [ ] When two approved changes are waiting, the second is rebased and rechecked after the first merges.
+- [x] When two approved changes are waiting, the second is rebased and rechecked after the first merges.
 - [ ] Each event in the gate table keeps and reopens exactly the gates listed.
-- [ ] GitHub refuses to merge a pull request if its CI, review, or pull request gate is incomplete, and refuses a merge by anyone other than the GitHub App.
+- [x] GitHub refuses to merge a pull request if its CI, review, or pull request gate is incomplete, and refuses a merge by anyone other than the GitHub App.
 - [x] Approving a Build gate never leads straight to the same gate reopening when the next run starts.
 - [x] A failed CI job or preview deployment appears in the approval inbox and starts nothing by itself. A developer can send the error to the agent with one button.
 - [ ] Closing an unmerged change stops its run, closes its pull request, and removes its preview and image. Its records can still be viewed, its number is not reused, and a merged change cannot be closed.

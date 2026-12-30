@@ -4,7 +4,7 @@ defmodule Pumphouse.Changes.Change do
   schema "changes" do
     field :number, :integer
     field :title, :string
-    field :state, Ecto.Enum, values: [:open, :closed, :merged]
+    field :state, Ecto.Enum, values: [:open, :merging, :merged, :closing, :closed]
     field :base_commit, :string
     field :head_commit, :string
     field :pull_number, :integer
@@ -15,6 +15,9 @@ defmodule Pumphouse.Changes.Change do
     field :health_path, :string
     # The branch has to be moved onto the latest main before any other run starts.
     field :rebase, Ecto.Enum, values: [:needed, :conflicts]
+    field :merge_error, :string
+    # GitHub writes new commits when it merges, so this differs from the approved commit.
+    field :merged_commit, :string
     belongs_to :project, Pumphouse.Projects.Project
     has_many :gates, Pumphouse.Changes.Gate
     has_many :files, Pumphouse.Changes.ChangeFile
@@ -33,6 +36,13 @@ defmodule Pumphouse.Changes.Change do
 
   def stage_path(%__MODULE__{} = change, stage) when stage in [:intent, :spec, :build],
     do: "changes/#{label(change)}/#{stage}.md"
+
+  @doc "Why nobody can work on the change any more, or nil."
+  def refusal(%__MODULE__{state: :open}), do: nil
+  def refusal(%__MODULE__{state: :merging}), do: "The change is being merged."
+  def refusal(%__MODULE__{state: :merged}), do: "The change has already merged."
+  def refusal(%__MODULE__{state: :closing}), do: "The change is being closed."
+  def refusal(%__MODULE__{state: :closed}), do: "The change is closed."
 
   @doc "The gate that waits for a person, or nil. The change's gates must be loaded."
   def waiting_gate(%__MODULE__{gates: gates}) when is_list(gates) do

@@ -30,6 +30,11 @@ defmodule Pumphouse.GitHub do
               {:ok, integer()} | {:error, term()}
   @callback find_pull(repo(), String.t()) ::
               {:ok, %{number: integer(), state: :open | :closed} | nil} | {:error, term()}
+  @doc "The commit on `main` that a pull request was merged as, or nil if it has not merged."
+  @callback merge_commit(repo(), integer()) :: {:ok, String.t() | nil} | {:error, term()}
+  @callback report_ready(repo(), String.t(), boolean()) :: :ok | {:error, term()}
+  @callback merge_pull(repo(), integer(), String.t()) ::
+              {:ok, String.t()} | {:refused, String.t()} | {:error, term()}
   @callback ci_run(repo(), String.t()) ::
               {:ok, %{id: integer(), attempt: integer(), completed: boolean()} | nil}
               | {:error, term()}
@@ -52,6 +57,16 @@ defmodule Pumphouse.GitHub do
   def read_file(repo, path, commit), do: client().read_file(repo, path, commit)
   def open_pull(repo, branch, title, body), do: client().open_pull(repo, branch, title, body)
   def find_pull(repo, branch), do: client().find_pull(repo, branch)
+  def merge_commit(repo, number) when is_integer(number), do: client().merge_commit(repo, number)
+
+  @doc "Reports the one check that lets a commit into `main`, or takes it back."
+  def report_ready(repo, commit, ready?) when is_binary(commit) and is_boolean(ready?),
+    do: client().report_ready(repo, commit, ready?)
+
+  @doc "Merges a pull request, but only if its latest commit is this one. Only GitHub's own rules can refuse it."
+  def merge_pull(repo, number, commit) when is_integer(number) and is_binary(commit),
+    do: client().merge_pull(repo, number, commit)
+
   def ci_run(repo, commit), do: client().ci_run(repo, commit)
   @doc "The end of the output of each job that failed in a CI run. The output is untrusted."
   def failure_log(repo, run_id) when is_integer(run_id), do: client().failure_log(repo, run_id)

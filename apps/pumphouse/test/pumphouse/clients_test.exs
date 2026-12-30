@@ -190,6 +190,38 @@ defmodule Pumphouse.ClientsTest do
     assert {:ok, %{files: :too_many}} = Client.compare(@repo, "main", base)
   end
 
+  test "a merge names the approved commit, and says which commit it became" do
+    commit = String.duplicate("a", 40)
+    merge = {"PUT", "/repos/example-org/shop/pulls/4/merge"}
+    pull = {"GET", "/repos/example-org/shop/pulls/4"}
+    stub(%{merge => {200, %{merged: true, sha: "b"}}, pull => {200, %{merged: false}}})
+    assert Client.merge_pull(@repo, 4, commit) == {:ok, "b"}
+    assert_received {:request, "PUT", _, body, _}
+    assert JSON.decode!(body) == %{"merge_method" => "rebase", "sha" => commit}
+    assert Client.merge_commit(@repo, 4) == {:ok, nil}
+
+    for status <- [403, 405, 409, 422] do
+      stub(%{merge => {status, %{message: "No"}}})
+      assert Client.merge_pull(@repo, 4, commit) == {:refused, "No"}
+    end
+
+    stub(%{merge => {502, %{}}, pull => {200, %{merged: true, merge_commit_sha: "b"}}})
+    assert {:error, _} = Client.merge_pull(@repo, 4, commit)
+    assert Client.merge_commit(@repo, 4) == {:ok, "b"}
+  end
+
+  test "a report that a commit is ready can be taken back" do
+    stub(%{{"POST", "/repos/example-org/shop/check-runs"} => {201, %{}}})
+
+    for {ready?, conclusion} <- [{true, "success"}, {false, "failure"}] do
+      assert Client.report_ready(@repo, "abc", ready?) == :ok
+      assert_received {:request, "POST", "/repos/example-org/shop/check-runs", body, _}
+
+      assert %{"name" => "pumphouse/ready", "head_sha" => "abc", "conclusion" => ^conclusion} =
+               JSON.decode!(body)
+    end
+  end
+
   test "the end of a failed job's output is read without sending the token to where it is stored" do
     actions = "/repos/example-org/shop/actions"
     stamp = "2030-01-01T00:00:00.1234567Z "

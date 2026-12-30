@@ -161,8 +161,8 @@ defmodule Pumphouse.CI do
     end
   end
 
-  def rerun(%Actor{role: role}, %Change{}) when is_developer(role),
-    do: {:error, "The change is closed."}
+  def rerun(%Actor{role: role}, %Change{} = change) when is_developer(role),
+    do: {:error, Change.refusal(change)}
 
   def rerun(%Actor{}, %Change{}), do: {:error, :forbidden}
 

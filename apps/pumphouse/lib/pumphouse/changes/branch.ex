@@ -119,6 +119,7 @@ defmodule Pumphouse.Changes.Branch do
         :rebase
       ])
       |> Map.to_list()
+      |> Keyword.put(:merge_error, nil)
 
     result =
       Repo.transact(fn ->

@@ -61,6 +61,8 @@ defmodule PumphouseWeb.Router do
       live "/projects/:project/changes/:change/runs", RunsLive
       live "/projects/:project/changes/:change/runs/:run", RunLive
       live "/projects/:project/changes/:change/preview", PreviewLive
+      live "/projects/:project/changes/:change/reviews", ReviewsLive
+      live "/projects/:project/changes/:change/reviews/:review", ReviewLive
     end
   end
 

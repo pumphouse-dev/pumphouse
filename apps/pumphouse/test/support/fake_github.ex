@@ -15,7 +15,8 @@ defmodule Pumphouse.GitHub.Fake do
       calls: [],
       users: %{"dev" => 2},
       too_many: false,
-      log: ""
+      log: "",
+      ready: %{}
     }
 
   def reset, do: Agent.update(__MODULE__, fn _ -> new() end)
@@ -225,7 +226,8 @@ defmodule Pumphouse.GitHub.Fake do
           {{:ok, state.next},
            put_in(%{state | next: state.next + 1}.repos[id].pulls[branch], %{
              number: state.next,
-             state: :open
+             state: :open,
+             merged: nil
            })}
       end
     end)
@@ -234,6 +236,45 @@ defmodule Pumphouse.GitHub.Fake do
   @impl true
   def find_pull(%{id: id}, branch),
     do: call(:find_pull, [id, branch], &{{:ok, &1.repos[id].pulls[branch]}, &1})
+
+  @impl true
+  def merge_commit(%{id: id}, number) do
+    call(:merge_commit, [id, number], fn state ->
+      {_branch, pull} = pull(state, id, number)
+      {{:ok, pull[:merged]}, state}
+    end)
+  end
+
+  @impl true
+  def report_ready(%{id: _id}, commit, ready?),
+    do: call(:report_ready, [commit, ready?], &{:ok, put_in(&1.ready[commit], ready?)})
+
+  # Like the real rules, this looks at the check and at main, and not at who asks.
+  @impl true
+  def merge_pull(%{id: id}, number, commit) do
+    call(:merge_pull, [id, number, commit], fn state ->
+      {branch, pull} = pull(state, id, number)
+      %{"main" => main, ^branch => head} = state.repos[id].branches
+
+      cond do
+        pull.state != :open -> {{:refused, "Pull Request is not mergeable"}, state}
+        head != commit -> {{:refused, "Head branch was modified."}, state}
+        state.ready[commit] != true -> {{:refused, "Required status check is expected."}, state}
+        merge_base(state, main, head) != main -> {{:refused, "The branch is behind."}, state}
+        true -> merged(state, id, branch, pull, main, head)
+      end
+    end)
+  end
+
+  defp pull(state, id, number),
+    do: Enum.find(state.repos[id].pulls, fn {_branch, pull} -> pull.number == number end)
+
+  # A rebase merge writes new commits.
+  defp merged(state, id, branch, pull, main, head) do
+    {sha, state} = commit(state, id, "main", main, state.commits[head].files, %{})
+    pull = Map.merge(pull, %{state: :closed, merged: sha})
+    {{:ok, sha}, put_in(state.repos[id].pulls[branch], pull)}
+  end
 
   @impl true
   def ci_run(%{id: id}, commit),

@@ -87,7 +87,7 @@ defmodule Pumphouse.Runs do
   - `hold` leaves held instructions for a later run.
   - `approved_commit` makes the person's Build approval depend on the rebase.
   """
-  def start(%Change{} = change, person, options \\ []) do
+  def start(%Change{state: :open} = change, person, options \\ []) do
     person_id = person && person.id
 
     case active(change) do

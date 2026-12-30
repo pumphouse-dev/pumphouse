@@ -16,7 +16,7 @@ defmodule Pumphouse.Changes do
     Gates
   }
 
-  alias Pumphouse.Changes.{OpenPull, Sync}
+  alias Pumphouse.Changes.{Merge, OpenPull, Sync}
   alias Pumphouse.{Events, GitHub, History, Previews, Projects, Repo, Reviews, Runs}
   alias Pumphouse.Projects.Project
   alias Pumphouse.Runs.Run
@@ -142,95 +142,99 @@ defmodule Pumphouse.Changes do
   def comment(%Actor{}, %Change{}, _comment), do: {:error, :forbidden}
 
   @doc "Sends an instruction to the agent. If no run is active, this starts one."
-  def instruct(%Actor{role: role, person: person}, %Change{state: :open} = change, instruction)
+  def instruct(%Actor{role: role, person: person}, %Change{} = change, instruction)
       when is_developer(role) and is_binary(instruction) do
     with {:ok, instruction} <- text(instruction, "Write an instruction first.") do
-      {:ok, _} =
-        Repo.transact(fn ->
-          History.add(change.project_id, "Sent an instruction",
-            change_id: change.id,
-            person_id: person.id,
-            detail: instruction
-          )
+      while_open(change, fn change ->
+        History.add(change.project_id, "Sent an instruction",
+          change_id: change.id,
+          person_id: person.id,
+          detail: instruction
+        )
 
-          Runs.add_instruction(change, person, instruction)
-          {:ok, Runs.start(change, person)}
-        end)
-
-      Events.change_changed(change.project_id, change.id)
-      :ok
+        Runs.add_instruction(change, person, instruction)
+        Runs.start(change, person)
+        :ok
+      end)
     end
   end
 
-  def instruct(%Actor{role: role}, %Change{}, _instruction) when is_developer(role),
-    do: {:error, "The change is closed."}
-
   def instruct(%Actor{}, %Change{}, _instruction), do: {:error, :forbidden}
 
-  @doc "Sends the failure of a commit to the agent, as an instruction from the person who decided to."
-  def send_failure(%Actor{role: role, person: person}, %Change{} = change, commit)
-      when is_developer(role) and is_binary(commit) do
+  # Someone may have merged or closed the change since the person's page was drawn.
+  defp while_open(%Change{} = change, action) do
     result =
       Repo.transact(fn ->
         change = Repo.get!(Change, change.id)
 
-        case Failure.of(change) do
-          %Failure{commit: ^commit} = failure ->
-            History.add(change.project_id, "Sent the failure to the agent",
-              change_id: change.id,
-              person_id: person.id,
-              commit: commit
-            )
-
-            Runs.add_instruction(change, person, Failure.instruction(failure))
-            {:ok, Runs.start(change, person)}
-
-          _ ->
-            {:error, "This failure is out of date, or the agent already has it."}
+        case Change.refusal(change) || action.(change) do
+          :ok -> {:ok, nil}
+          {:ok, value} -> {:ok, value}
+          {:error, reason} -> {:error, reason}
+          refusal when is_binary(refusal) -> {:error, refusal}
         end
       end)
 
     Events.change_changed(change.project_id, change.id)
-    with {:ok, _run} <- result, do: :ok
+
+    case result do
+      {:ok, nil} -> :ok
+      other -> other
+    end
+  end
+
+  @doc "Sends the failure of a commit to the agent, as an instruction from the person who decided to."
+  def send_failure(%Actor{role: role, person: person}, %Change{} = change, commit)
+      when is_developer(role) and is_binary(commit) do
+    while_open(change, fn change ->
+      case Failure.of(change) do
+        %Failure{commit: ^commit} = failure ->
+          History.add(change.project_id, "Sent the failure to the agent",
+            change_id: change.id,
+            person_id: person.id,
+            commit: commit
+          )
+
+          Runs.add_instruction(change, person, Failure.instruction(failure))
+          Runs.start(change, person)
+          :ok
+
+        _ ->
+          {:error, "This failure is out of date, or the agent already has it."}
+      end
+    end)
   end
 
   def send_failure(%Actor{}, %Change{}, _commit), do: {:error, :forbidden}
 
   @doc "Starts another run where the last one stopped, from the last pushed commit."
-  def continue(%Actor{role: role, person: person}, %Change{state: :open} = change)
+  def continue(%Actor{role: role, person: person}, %Change{} = change)
       when is_developer(role) do
-    result =
-      Repo.transact(fn ->
-        last = Runs.latest(change)
+    while_open(change, fn change ->
+      last = Runs.latest(change)
 
-        cond do
-          Runs.active(change) != nil ->
-            {:error, "A run is already active."}
+      cond do
+        Runs.active(change) != nil ->
+          {:error, "A run is already active."}
 
-          # Someone else may have continued it since this person's page was drawn.
-          last == nil or not Run.continuable?(last) ->
-            {:error, "There is no run to continue."}
+        # Someone else may have continued it since this person's page was drawn.
+        last == nil or not Run.continuable?(last) ->
+          {:error, "There is no run to continue."}
 
-          true ->
-            # A review starts over, unless someone has asked for work that would make it useless.
-            review? = last.stage == :review and Runs.held_by(change) == nil
-            {:started, run} = Runs.start(change, person, review: review?)
+        true ->
+          # A review starts over, unless someone has asked for work that would make it useless.
+          review? = last.stage == :review and Runs.held_by(change) == nil
+          {:started, _run} = Runs.start(change, person, review: review?)
 
-            History.add(change.project_id, "Continued the run",
-              change_id: change.id,
-              person_id: person.id
-            )
+          History.add(change.project_id, "Continued the run",
+            change_id: change.id,
+            person_id: person.id
+          )
 
-            {:ok, run}
-        end
-      end)
-
-    Events.change_changed(change.project_id, change.id)
-    with {:ok, _run} <- result, do: :ok
+          :ok
+      end
+    end)
   end
-
-  def continue(%Actor{role: role}, %Change{}) when is_developer(role),
-    do: {:error, "The change is closed."}
 
   def continue(%Actor{}, %Change{}), do: {:error, :forbidden}
 
@@ -383,11 +387,15 @@ defmodule Pumphouse.Changes do
 
     if change.state == :open and Runs.active(change) == nil do
       offer(change)
-      if change.rebase == nil and settled?(change, Runs.latest(change)), do: next_step(change)
+      if change.rebase == nil and settled?(change), do: next_step(change)
     end
 
-    :ok
+    # Whatever has happened to this change can let another one go first.
+    Merge.wake(change.project_id)
   end
+
+  @doc "Whether the change's last run finished, or no longer matters."
+  def settled?(%Change{} = change), do: settled?(change, Runs.latest(change))
 
   # Nothing starts by itself after a run that did not finish, except the review of a newer commit.
   defp settled?(_change, nil), do: true
@@ -442,35 +450,21 @@ defmodule Pumphouse.Changes do
     project = Repo.get!(Project, change.project_id)
 
     with {:ok, latest} <- GitHub.branch_head(Projects.repo(project), Change.branch(change)),
-         :ok <- same_commit(change, latest, commit) do
-      result =
-        Repo.transact(fn ->
-          change = Repo.get!(Change, change.id)
+         :ok <- same_commit(change, latest, commit),
+         {:error, :not_waiting} <-
+           while_open(change, fn change ->
+             cond do
+               change.head_commit != commit ->
+                 {:error, "The branch has moved. Look at the new version first."}
 
-          cond do
-            change.state != :open ->
-              {:error, "The change is closed."}
+               Runs.active(change) != nil ->
+                 {:error, "Wait until the agent has finished."}
 
-            change.head_commit != commit ->
-              {:error, "The branch has moved. Look at the new version first."}
-
-            Runs.active(change) != nil ->
-              {:error, "Wait until the agent has finished."}
-
-            true ->
-              decision.(change)
-          end
-        end)
-
-      Events.change_changed(change.project_id, change.id)
-
-      case result do
-        {:error, :not_waiting} ->
-          {:error, "Someone else has already acted on this gate, or it is not ready."}
-
-        other ->
-          other
-      end
+               true ->
+                 decision.(change)
+             end
+           end) do
+      {:error, "Someone else has already acted on this gate, or it is not ready."}
     end
   end
 
@@ -551,7 +545,7 @@ defmodule Pumphouse.Changes do
     for id <- Repo.all(from c in Change, where: c.state == :open, select: c.id),
         do: Oban.insert!(Sync.new(%{change_id: id}))
 
-    :ok
+    Merge.resume_all()
   end
 
   @doc "Records the state of a change's pull request."

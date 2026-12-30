@@ -18,6 +18,15 @@ defmodule PumphouseWeb.AccessTest do
   setup do
     project = project()
     change = agent_finishes(change(project), %{"changes/0001/intent.md" => "# Intent"})
+
+    # The pages of a review need one to show.
+    Repo.insert!(%Pumphouse.Reviews.Review{
+      id: 7,
+      change_id: change.id,
+      run_id: Runs.latest(change).id,
+      commit: change.head_commit
+    })
+
     %{project: project, change: change, run: Runs.latest(change)}
   end
 
@@ -26,6 +35,7 @@ defmodule PumphouseWeb.AccessTest do
     |> String.replace(":project", "shop")
     |> String.replace(":change", "0001")
     |> String.replace(":run", "#{run.id}")
+    |> String.replace(":review", "7")
     |> String.replace(":release", String.duplicate("a", 40))
   end
 
@@ -135,6 +145,11 @@ defmodule PumphouseWeb.AccessTest do
       {PumphouseWeb.ChangeLive, "stop"} => {change, %{}},
       {PumphouseWeb.ChangeLive, "send_failure"} => {change, %{"commit" => commit}},
       {PumphouseWeb.ChangeLive, "rerun"} => {change, %{}},
+      {PumphouseWeb.ChangeLive, "approve"} => {change, %{"commit" => commit}},
+      {PumphouseWeb.ChangeLive, "reject"} => {change, %{"commit" => commit, "text" => "x"}},
+      {PumphouseWeb.PreviewLive, "approve"} => {change <> "/preview", %{"commit" => commit}},
+      {PumphouseWeb.PreviewLive, "reject"} =>
+        {change <> "/preview", %{"commit" => commit, "text" => "x"}},
       {PumphouseWeb.CommentsLive, "comment"} => {change <> "/comments", %{"text" => "x"}},
       {PumphouseWeb.StageLive, "approve"} => {change <> "/intent", %{"commit" => commit}},
       {PumphouseWeb.StageLive, "reject"} =>

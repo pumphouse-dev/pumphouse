@@ -259,6 +259,16 @@ defmodule Pumphouse.Case do
     reload(change)
   end
 
+  @doc "Decides on the change's last two gates, once its checks have passed."
+  def approve_all(change) do
+    change = reload(change)
+
+    for gate <- [:test, :pull_request],
+        do: {:ok, :approved} = Changes.approve(actor(), change, gate, change.head_commit)
+
+    reload(change)
+  end
+
   @doc "Someone else's work lands on main."
   def main_moves(change, files \\ %{"other.py" => "new"}),
     do: GitHub.Fake.push(repo_id(change), "main", files)

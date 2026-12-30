@@ -47,9 +47,9 @@ defmodule PumphouseWeb.InboxLive do
           <.link
             :if={item.gate}
             class="button primary"
-            navigate={path(item.change) <> "/#{item.gate}"}
+            navigate={gate_path(item.change, item.gate)}
           >
-            Review the {String.downcase(gate_name(item.gate))}
+            {review_label(item.gate)}
           </.link>
           <.run_badge :if={item.run} state={item.run.state} />
           <button
