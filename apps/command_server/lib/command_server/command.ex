@@ -21,8 +21,15 @@ defmodule CommandServer.Command do
         args: ["-e", start, output, "bash", "-c", command]
       ])
 
-    {:os_pid, pid} = Port.info(port, :os_pid)
-    ended = wait(port, pid, output, System.monotonic_time(:millisecond) + seconds * 1000)
+    deadline = System.monotonic_time(:millisecond) + seconds * 1000
+
+    # A quick command can end before its process ID is read. Its status has then already arrived.
+    ended =
+      case Port.info(port, :os_pid) do
+        {:os_pid, pid} -> wait(port, pid, output, deadline)
+        nil -> receive do: ({^port, {:exit_status, status}} -> status)
+      end
+
     {text, truncated} = read(output)
     File.rm(output)
 
