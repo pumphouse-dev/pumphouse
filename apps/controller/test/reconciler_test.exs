@@ -393,6 +393,11 @@ defmodule Controller.ReconcilerTest do
     assert routes(world) =~ ~s("shop--staging.example.com") and
              routes(world) =~ ~s("shop.example.com")
 
+    # The router reads a new table late, so a site without pods has to explain itself until then.
+    errors = JSON.decode!(routes(world))["apps"]["http"]["servers"]["main"]["errors"]["routes"]
+    assert [%{"handle" => [%{"status_code" => 503, "body" => body}]}, _, _] = errors
+    assert body =~ "https://app.example.com/projects/shop/environments/staging"
+
     quota = FakeWorld.object(world, "ResourceQuota", "p-shop-production", "project")
     assert quota["spec"]["hard"]["pods"] == "4"
 
@@ -453,7 +458,7 @@ defmodule Controller.ReconcilerTest do
 
     assert %{sites: [%{state: :asleep}], previews: [%{state: :asleep}]} = FakeWorld.report(world)
     refute routes(world) =~ "svc.cluster.local:80"
-    assert routes(world) =~ "This site is asleep"
+    assert routes(world) =~ "This site is asleep."
     assert routes(world) =~ "https://app.example.com/projects/shop/environments/staging"
     assert routes(world) =~ "https://app.example.com/projects/shop/changes/0001/preview"
 

@@ -17,7 +17,7 @@ defmodule Controller.Templates.Routes do
   end
 
   def caddy(%ClusterState{projects: projects}, %Config{domain: domain}) do
-    sites = for project <- projects, not project.deleting, do: sites(project, domain)
+    sites = Enum.flat_map(projects, &if(&1.deleting, do: [], else: sites(&1, domain)))
 
     # Every new site replaces this table, which would otherwise close everyone's open pages.
     app =
@@ -32,9 +32,12 @@ defmodule Controller.Templates.Routes do
               listen: [":8080"],
               automatic_https: %{disable: true},
               routes:
-                [app | List.flatten(sites)] ++ [%{handle: [page(404, "There is no site here.")]}],
+                [app | Enum.map(sites, &site/1)] ++
+                  [%{handle: [page(404, "There is no site here.")]}],
               errors: %{
-                routes: [%{handle: [page(502, "This site is starting or is not healthy.")]}]
+                routes:
+                  Enum.map(sites, &unreachable/1) ++
+                    [%{handle: [page(503, "This is starting or is not healthy.")]}]
               }
             }
           }
@@ -48,12 +51,9 @@ defmodule Controller.Templates.Routes do
 
     previews =
       for preview <- project.previews do
-        site(
-          preview,
-          "#{project.name}--#{preview.change}.#{domain}",
-          "#{Project.preview_name(preview.change)}.#{Project.namespace(project.name, :preview)}",
-          "#{own}/changes/#{preview.change}/preview"
-        )
+        {preview, "#{project.name}--#{preview.change}.#{domain}",
+         "#{Project.preview_name(preview.change)}.#{Project.namespace(project.name, :preview)}",
+         "#{own}/changes/#{preview.change}/preview"}
       end
 
     others =
@@ -63,23 +63,31 @@ defmodule Controller.Templates.Routes do
           ],
           site != nil do
         service = "#{Project.site_name()}.#{Project.namespace(project.name, kind)}"
-        site(site, host, service, "#{own}/environments/#{kind}")
+        {site, host, service, "#{own}/environments/#{kind}"}
       end
 
     previews ++ others
   end
 
   # The router answers for a site that is asleep, so a visit never reaches the cluster or wakes it.
-  defp site(%{asleep: true}, host, _service, page) do
-    text =
-      ~s(This site is asleep. <a style="color:inherit" href="#{page}">Wake it in Pumphouse</a>)
+  defp site({%{asleep: true}, host, _service, page}),
+    do: notice(host, "This site is asleep.", page, "Wake it in Pumphouse")
 
-    %{match: [%{host: [host]}], handle: [page(503, text)], terminal: true}
-  end
-
-  defp site(%{asleep: false}, host, service, _page) do
+  defp site({%{asleep: false}, host, service, _page}) do
     options = %{headers: %{request: %{delete: @worker_headers}}}
     route(host, service <> ".svc.cluster.local:80", options)
+  end
+
+  # The router can take a minute to read a new table, so a site can fall asleep or wake up before
+  # its route says so.
+  defp unreachable({_site, host, _service, page}),
+    do:
+      notice(host, "This site is asleep, starting, or not healthy.", page, "See it in Pumphouse")
+
+  # Cloudflare shows its own page in place of one with status 502.
+  defp notice(host, text, page, link) do
+    text = ~s(#{text} <a style="color:inherit" href="#{page}">#{link}</a>)
+    %{match: [%{host: [host]}], handle: [page(503, text)], terminal: true}
   end
 
   defp route(host, address, options) do
