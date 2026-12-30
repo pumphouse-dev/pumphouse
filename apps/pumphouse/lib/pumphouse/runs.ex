@@ -180,10 +180,20 @@ defmodule Pumphouse.Runs do
       %Limits{active_runs: limit} = Projects.limits(run.project)
 
       cond do
-        run.project.state != :active -> :ok
-        not Projects.budget_left?(run.project) -> finish(run, :over_budget, over_budget())
-        busy >= limit -> wait(run, "The project already has #{limit} active runs.")
-        true -> begin(run)
+        run.project.state != :active ->
+          :ok
+
+        not Projects.budget_left?(run.project) ->
+          finish(run, :over_budget, over_budget())
+
+        busy >= limit ->
+          wait(
+            run,
+            "The project already has #{limit} active #{if limit == 1, do: "run", else: "runs"}."
+          )
+
+        true ->
+          begin(run)
       end
     end
 

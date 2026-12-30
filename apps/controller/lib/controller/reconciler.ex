@@ -162,7 +162,8 @@ defmodule Controller.Reconciler do
 
   defp project(%ClusterState.Project{} = project, state, current) do
     with :ok <- not_being_deleted(project, current),
-         {:ok, state} <- apply_all(state, Project.objects(project), current),
+         {:ok, state} <-
+           apply_all(state, Project.objects(project, quota_size(project, current)), current),
          {:ready, state} <- repositories(project, state) do
       {project_report(project, :ready), state}
     else
@@ -170,6 +171,20 @@ defmodule Controller.Reconciler do
       {:error, reason, state} -> {project_report(project, :pending, reason), state}
       {:error, reason} -> {project_report(project, :pending, reason), state}
     end
+  end
+
+  # A quota that shrinks before the old pods are gone would leave no room for the new ones.
+  defp quota_size(project, current) do
+    namespaces = Project.namespaces(project.name)
+
+    replacing? =
+      Enum.any?(
+        current["Pod"],
+        &(&1["metadata"]["namespace"] in namespaces and
+            &1["metadata"]["labels"]["size"] != Atom.to_string(project.size))
+      )
+
+    if replacing?, do: List.last(Protocol.SiteSize.all()), else: project.size
   end
 
   defp not_being_deleted(project, current) do

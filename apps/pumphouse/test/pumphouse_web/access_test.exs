@@ -146,6 +146,7 @@ defmodule PumphouseWeb.AccessTest do
       {PumphouseWeb.InvitationsLive, "revoke"} => :private,
       {PumphouseWeb.NewProjectLive, "validate"} => :private,
       {PumphouseWeb.NewProjectLive, "create"} => :private,
+      {PumphouseWeb.SettingsLive, "set_limits"} => :private,
       {PumphouseWeb.SettingsLive, "delete"} => :private
     }
   end
@@ -426,6 +427,24 @@ defmodule PumphouseWeb.AccessTest do
     assert render(view) =~ "Nothing is waiting for a person."
     render_hook(view, "continue", %{"id" => "#{change.id}"})
     assert Repo.aggregate(Runs.Run, :count) == 3
+  end
+
+  test "the owner changes the limits in the settings" do
+    {:ok, view, html} = live(signed_in(), "/projects/shop/settings")
+    assert html =~ ~s(value="20.00")
+    good = %{"dollars" => "35.5", "active_runs" => "2", "site_size" => "medium"}
+    save = &(view |> element("#limits") |> render_submit(Map.merge(good, &1)))
+
+    assert save.(%{"dollars" => "-1"}) =~ "Write the spending limit in dollars"
+    assert save.(%{"active_runs" => "0"}) =~ "from 1 to 10 active runs"
+    assert save.(%{"site_size" => "huge"}) =~ "Choose one of the sizes."
+    assert Pumphouse.Projects.limits(Pumphouse.Projects.get("shop")).active_runs == 3
+
+    html = save.(%{})
+    assert html =~ "The limits are saved."
+    assert html =~ ~s(value="35.50")
+    {:ok, _view, html} = live(viewer(), "/projects/shop")
+    assert html =~ "of this month&#39;s $35.50"
   end
 
   test "only the latest run offers to continue", %{change: change} do

@@ -55,6 +55,20 @@ defmodule ProtocolTest do
     end
   end
 
+  test "every site size can be sent, and Autopilot accepts its ratio of memory to CPU" do
+    {:size, {:enum, sizes}, _options} =
+      List.keyfind(Protocol.ClusterState.Project.fields(), :size, 0)
+
+    assert sizes == Protocol.SiteSize.all()
+
+    for size <- sizes do
+      ratio =
+        Protocol.SiteSize.mebibytes(size) / 1024 / (Protocol.SiteSize.millicores(size) / 1000)
+
+      assert ratio >= 1 and ratio <= 6.5
+    end
+  end
+
   test "text must be valid and free of null bytes" do
     for bad <- [<<255>>, "a" <> <<0>>] do
       assert {:error, _} =

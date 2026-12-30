@@ -67,7 +67,7 @@ main.wide { max-width: 72rem; }
 .write { display: grid; gap: 0.625rem; justify-items: start; margin: 0 0 1rem; }
 .write label { font-weight: 500; }
 .write p { margin: 0; }
-textarea, input:not([type="hidden"]) { width: 100%; background: var(--ground); color: var(--text); border: 1px solid var(--line-strong); border-radius: 6px; padding: 0.625rem 0.75rem; font: inherit; }
+textarea, select, input:not([type="hidden"]) { width: 100%; background: var(--ground); color: var(--text); border: 1px solid var(--line-strong); border-radius: 6px; padding: 0.625rem 0.75rem; font: inherit; }
 textarea { resize: vertical; }
 ::placeholder { color: var(--muted); opacity: 1; }
 .notice { font-size: 0.875rem; }

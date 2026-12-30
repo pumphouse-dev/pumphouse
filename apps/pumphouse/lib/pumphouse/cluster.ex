@@ -11,7 +11,10 @@ defmodule Pumphouse.Cluster do
   @token_grace_seconds 60
 
   def desired do
-    projects = Repo.all(from p in Project, where: not is_nil(p.github_repo_id), order_by: p.id)
+    projects =
+      Repo.all(
+        from p in Project, where: not is_nil(p.github_repo_id), order_by: p.id, preload: :limits
+      )
 
     previews =
       Repo.all(from e in Environment, where: e.kind == :preview, preload: :change)
@@ -45,6 +48,7 @@ defmodule Pumphouse.Cluster do
       name: project.name,
       repo_id: project.github_repo_id,
       deleting: project.state == :deleting,
+      size: project.limits.site_size,
       previews:
         Enum.map(
           running,

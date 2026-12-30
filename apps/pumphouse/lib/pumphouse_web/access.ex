@@ -29,7 +29,7 @@ defmodule PumphouseWeb.Access do
     CommentsLive => %{"comment" => :developer},
     InvitationsLive => %{"invite" => :owner, "revoke" => :owner},
     NewProjectLive => %{"validate" => :owner, "create" => :owner},
-    SettingsLive => %{"delete" => :owner},
+    SettingsLive => %{"set_limits" => :owner, "delete" => :owner},
     ProjectLive => %{"create_change" => :developer},
     ChangesLive => %{"create_change" => :developer},
     ChangeLive => %{"instruct" => :developer, "continue" => :developer, "stop" => :developer},

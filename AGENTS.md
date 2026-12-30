@@ -21,7 +21,7 @@ Pumphouse is described in [the spec](docs/changes/0000/spec.md) and built accord
 - `mix check` checks formatting, compiles with warnings as errors, and runs all Elixir tests.
 - `mix test --include browser` in `apps/pumphouse` also opens hostile content in a real browser. Run `npm ci && npx playwright install chromium` in `test/browser` first.
 - `npm run check` in `worker` checks and tests the Worker.
-- `make up` creates or updates the real installation. `acceptance/milestone-1.md` is its walkthrough, and each script in `acceptance` says how to run it.
+- `make up` creates or updates the real installation. `acceptance/milestone-1.md` and `acceptance/milestone-2.md` are its walkthroughs, and each script in `acceptance` says how to run it.
 - `mix phx.server` in `apps/pumphouse` starts the app on port 4000 with fakes. It needs the Worker's secret in an `x-pumphouse-worker` header.
 
 ## Conventions

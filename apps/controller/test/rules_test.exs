@@ -13,6 +13,7 @@ defmodule Controller.RulesTest do
       name: "shop",
       repo_id: 7,
       deleting: false,
+      size: :small,
       previews: [],
       closed: []
     }
@@ -25,7 +26,7 @@ defmodule Controller.RulesTest do
       sandbox: Run.sandbox(run, config),
       deployment: hd(Project.preview(project, preview, config)),
       objects:
-        Project.objects(project) ++
+        Project.objects(project, :small) ++
           Project.preview(project, preview, config) ++
           Run.rules(run) ++
           [Run.sandbox(run, config), Run.runner(run, "10.0.0.1", "token", config)]
@@ -42,13 +43,14 @@ defmodule Controller.RulesTest do
         name: name,
         repo_id: 7,
         deleting: false,
+        size: :extra_large,
         previews: [],
         closed: []
       }
 
       preview = %ClusterState.Preview{change: "0001", digest: @digest, health_path: "/"}
 
-      for object <- Project.objects(project) ++ Project.preview(project, preview, config),
+      for object <- Project.objects(project, :small) ++ Project.preview(project, preview, config),
           do: assert(Rules.check(object, config) == :ok)
     end
   end

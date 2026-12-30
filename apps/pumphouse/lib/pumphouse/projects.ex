@@ -125,6 +125,52 @@ defmodule Pumphouse.Projects do
 
   def limits(%Project{id: id}), do: Repo.get_by!(Limits, project_id: id)
 
+  @doc "Changes a project's limits. Runs that are active go on, and the next model call or queued run meets the new ones."
+  def set_limits(
+        %Actor{role: :owner, person: person},
+        %Project{id: id} = project,
+        %{monthly_microdollars: _, active_runs: _, site_size: _} = new
+      ) do
+    {:ok, _} =
+      Repo.transact(fn ->
+        before = limits(project)
+
+        changes =
+          for field <- [:monthly_microdollars, :active_runs, :site_size],
+              Map.fetch!(before, field) != Map.fetch!(new, field),
+              do:
+                "#{limit_name(field)} from #{limit_value(field, Map.fetch!(before, field))} " <>
+                  "to #{limit_value(field, Map.fetch!(new, field))}"
+
+        if changes != [] do
+          Repo.update_all(from(l in Limits, where: l.project_id == ^id), set: Map.to_list(new))
+
+          History.add(id, "Changed the limits",
+            person_id: person.id,
+            detail: Enum.join(changes, "\n")
+          )
+        end
+
+        {:ok, changes}
+      end)
+
+    Events.project_changed(id)
+    :ok
+  end
+
+  def set_limits(%Actor{}, %Project{}, _limits), do: {:error, :forbidden}
+
+  defp limit_name(:monthly_microdollars), do: "Monthly spending"
+  defp limit_name(:active_runs), do: "Active runs"
+  defp limit_name(:site_size), do: "Site size"
+
+  defp limit_value(:monthly_microdollars, value), do: "$" <> dollars(value)
+  defp limit_value(:active_runs, value), do: Integer.to_string(value)
+  defp limit_value(:site_size, value), do: value |> Atom.to_string() |> String.replace("_", " ")
+
+  def dollars(microdollars) when is_integer(microdollars),
+    do: :erlang.float_to_binary(microdollars / 1_000_000, decimals: 2)
+
   def budget_left?(%Project{} = project),
     do: spent_this_month(project) < limits(project).monthly_microdollars
 

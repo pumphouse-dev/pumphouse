@@ -16,6 +16,7 @@ defmodule Protocol.ClusterState.Project do
     field :name, Types.project()
     field :repo_id, Types.id()
     field :deleting, :boolean
+    field :size, {:enum, [:small, :medium, :large, :extra_large]}
     field :previews, {:list, {:message, Protocol.ClusterState.Preview}, 1000}
     # These changes are closed, and their preview images still have to be deleted.
     field :closed, {:list, {:format, 6, ~r/\A[0-9]{4,6}\z/}, 1000}

@@ -709,21 +709,23 @@ The boxes that are still open need a person, and are covered by the [walkthrough
 
 ### 2. Team
 
+The boxes that are still open need two people, and are covered by the [walkthrough](../../../acceptance/milestone-2.md).
+
 - [ ] Two developers see the same run update live, and both can instruct it without either handing over control.
-- [ ] A change never has two runs working at once.
+- [x] A change never has two runs working at once.
 - [ ] Only the owner can invite people. An invited user signs in with GitHub without a captcha and can act in every project, and any GitHub user who is neither the owner nor invited gets no more than viewer access.
-- [ ] A GitHub account that takes over the old username of the owner or an invited user gets no more than viewer access.
-- [ ] A visitor who passes the captcha can view a project without an invitation, and the server rejects every attempt they make to change something.
-- [ ] An open LiveView connection closes when its session expires or the user's invitation is revoked.
-- [ ] Rejecting a gate requires a comment, the agent receives it as its next instruction, and the gate stays closed until a developer approves the new result.
-- [ ] Overlapping `build.md` file lists trigger a warning before code is written, and so does a later push that touches an unlisted file another open change uses.
-- [ ] The approval inbox lists every waiting gate.
-- [ ] An approval is refused if the branch has moved since the approver's page was shown, and the history records the commit of each accepted approval.
-- [ ] On the paid tier, runs make no further model calls once their project's monthly limit is reached, including when several are active. After the limit is raised, a developer can continue them.
-- [ ] A run that has to wait ends and leaves no running pods. Approving or rejecting a gate starts the next run, if the change needs one. An interrupted run appears in the approval inbox and does not restart by itself.
-- [ ] After a runner or sandbox is evicted, a developer can continue the run from the last pushed commit without a rebase.
-- [ ] A project never exceeds its limit on active runs.
-- [ ] After the app has been unavailable for more than five minutes, a developer can continue the run from the last pushed commit.
+- [x] A GitHub account that takes over the old username of the owner or an invited user gets no more than viewer access.
+- [x] A visitor who passes the captcha can view a project without an invitation, and the server rejects every attempt they make to change something.
+- [x] An open LiveView connection closes when its session expires or the user's invitation is revoked.
+- [x] Rejecting a gate requires a comment, the agent receives it as its next instruction, and the gate stays closed until a developer approves the new result.
+- [x] Overlapping `build.md` file lists trigger a warning before code is written, and so does a later push that touches an unlisted file another open change uses.
+- [x] The approval inbox lists every waiting gate.
+- [x] An approval is refused if the branch has moved since the approver's page was shown, and the history records the commit of each accepted approval.
+- [x] On the paid tier, runs make no further model calls once their project's monthly limit is reached, including when several are active. After the limit is raised, a developer can continue them.
+- [x] A run that has to wait ends and leaves no running pods. Approving or rejecting a gate starts the next run, if the change needs one. An interrupted run appears in the approval inbox and does not restart by itself.
+- [x] After a runner or sandbox is evicted, a developer can continue the run from the last pushed commit without a rebase.
+- [x] A project never exceeds its limit on active runs.
+- [x] After the app has been unavailable for more than five minutes, a developer can continue the run from the last pushed commit.
 
 ### 3. Review
 

@@ -272,12 +272,29 @@ end
 defmodule PumphouseWeb.SettingsLive do
   use PumphouseWeb, :live_view
   alias Pumphouse.Projects
+  alias Pumphouse.Projects.Limits
+  alias Protocol.SiteSize
   alias PumphouseWeb.Load
 
   def mount(%{"project" => name}, _session, socket) do
     Load.project(socket, name, fn socket, project ->
-      assign(socket, project: project, page_title: "Settings")
+      assign(socket, project: project, limits: Projects.limits(project), page_title: "Settings")
     end)
+  end
+
+  def handle_event("set_limits", params, socket) do
+    %{actor: actor, project: project} = socket.assigns
+
+    with {:ok, limits} <- Limits.parse(params),
+         :ok <- Projects.set_limits(actor, project, limits) do
+      {:noreply,
+       socket
+       |> clear_flash()
+       |> put_flash(:info, "The limits are saved.")
+       |> assign(limits: Projects.limits(project))}
+    else
+      {:error, reason} -> {:noreply, Load.refused(socket, reason)}
+    end
   end
 
   def handle_event("delete", %{"name" => name}, socket) when is_binary(name) do
@@ -300,6 +317,46 @@ defmodule PumphouseWeb.SettingsLive do
       ]}
     >
       <h1>Settings</h1>
+      <section class="panel">
+        <h2>Limits</h2>
+        <form id="limits" phx-submit="set_limits" class="write">
+          <label for="dollars">Monthly spending on agents, in dollars</label>
+          <input
+            id="dollars"
+            name="dollars"
+            value={Projects.dollars(@limits.monthly_microdollars)}
+            inputmode="decimal"
+            autocomplete="off"
+            aria-describedby="dollars-help"
+            required
+          />
+          <p id="dollars-help" class="muted">
+            Agents stop before the next model call once this is reached. A developer continues them after you raise it, or in the next month (UTC).
+          </p>
+          <label for="active-runs">Agents that can run at once</label>
+          <input
+            id="active-runs"
+            name="active_runs"
+            type="number"
+            min="1"
+            max="10"
+            value={@limits.active_runs}
+            aria-describedby="active-runs-help"
+            required
+          />
+          <p id="active-runs-help" class="muted">Others wait for their turn.</p>
+          <label for="site-size">Size of each site</label>
+          <select id="site-size" name="site_size" aria-describedby="site-size-help">
+            <option :for={size <- SiteSize.all()} value={size} selected={size == @limits.site_size}>
+              {size_name(size)}
+            </option>
+          </select>
+          <p id="site-size-help" class="muted">
+            A larger site costs more for as long as it is awake. Changing the size restarts the project's sites.
+          </p>
+          <button class="button primary" type="submit" phx-disable-with="Saving">Save limits</button>
+        </form>
+      </section>
       <section class="panel danger">
         <h2>Delete this project</h2>
         <p>
@@ -314,5 +371,10 @@ defmodule PumphouseWeb.SettingsLive do
       </section>
     </.page>
     """
+  end
+
+  defp size_name(size) do
+    name = size |> Atom.to_string() |> String.replace("_", " ") |> String.capitalize()
+    "#{name}: #{SiteSize.millicores(size) / 1000} CPU, #{SiteSize.mebibytes(size)} MiB of memory"
   end
 end

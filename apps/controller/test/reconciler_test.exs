@@ -18,7 +18,16 @@ defmodule Controller.ReconcilerTest do
   end
 
   defp project(fields \\ []) do
-    struct!(%Project{name: "shop", repo_id: 7, deleting: false, previews: [], closed: []}, fields)
+    defaults = %Project{
+      name: "shop",
+      repo_id: 7,
+      deleting: false,
+      size: :small,
+      previews: [],
+      closed: []
+    }
+
+    struct!(defaults, fields)
   end
 
   defp run(id \\ 1), do: %Run{id: id, project: "shop", change: "0001"}
@@ -216,6 +225,50 @@ defmodule Controller.ReconcilerTest do
     healthy.()
     Reconciler.reconcile(state)
     assert [%{state: :healthy, digest: ^newer}] = FakeWorld.report(world).previews
+  end
+
+  test "a new size replaces a preview's pod, and the quota shrinks only once the old pod is gone",
+       %{world: world, state: state} do
+    preview = %Preview{change: "0001", digest: @digest, health_path: "/"}
+
+    memory = fn ->
+      FakeWorld.object(world, "ResourceQuota", "p-shop-preview", "project")["spec"]["hard"][
+        "requests.memory"
+      ]
+    end
+
+    # Kubernetes would create this pod from the deployment.
+    pod = fn ->
+      template =
+        FakeWorld.object(world, "Deployment", "p-shop-preview", "preview-0001")["spec"][
+          "template"
+        ]
+
+      metadata =
+        Map.merge(template["metadata"], %{"name" => "web", "namespace" => "p-shop-preview"})
+
+      Agent.update(world, fn s ->
+        put_in(s.objects[{"Pod", "p-shop-preview", "web"}], %{
+          "metadata" => metadata,
+          "status" => %{}
+        })
+      end)
+
+      hd(template["spec"]["containers"])["resources"]
+    end
+
+    want(world, projects: [project(previews: [preview], size: :large)])
+    state = Reconciler.reconcile(state)
+    assert %{"requests" => %{"cpu" => "500m", "memory" => "2048Mi"}} = pod.()
+    assert memory.() == "#{20 * 2048}Mi"
+
+    want(world, projects: [project(previews: [preview], size: :small)])
+    state = Reconciler.reconcile(state)
+    assert memory.() == "#{20 * 4096}Mi"
+
+    assert %{"requests" => %{"cpu" => "50m"}, "limits" => %{"memory" => "256Mi"}} = pod.()
+    Reconciler.reconcile(state)
+    assert memory.() == "#{20 * 256}Mi"
   end
 
   test "a preview that keeps stopping is failed, with the end of its log", %{

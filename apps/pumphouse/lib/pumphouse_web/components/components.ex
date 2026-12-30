@@ -334,5 +334,5 @@ defmodule PumphouseWeb.Components do
   end
 
   def money(microdollars) when is_integer(microdollars),
-    do: "$" <> :erlang.float_to_binary(microdollars / 1_000_000, decimals: 2)
+    do: "$" <> Pumphouse.Projects.dollars(microdollars)
 end

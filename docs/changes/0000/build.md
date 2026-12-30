@@ -65,7 +65,7 @@ All tables are in one SQLite database. History is append-only.
 | `people`, `invitations`, `sessions`, `sign_in_attempts` | People are keyed by GitHub's numeric ID. Only a hash of each session token is stored. An attempt holds a hash of its `state` until it is used or expires. |
 | `projects`, `project_limits` | Holds GitHub's numeric repo ID, the spending limit, and the compute limits |
 | `changes`, `change_files` | Numbered per project. `change_files` records whether each file comes from `build.md`, the branch, or both. |
-| `gates`, `approvals`, `comments` | Each approval stores the exact commit and the person |
+| `gates`, `approvals`, `comments` | Each approval stores the exact commit and the person. Collisions are worked out from `change_files` when a page shows them, so they are not stored. |
 | `runs`, `run_events`, `instructions`, `model_costs` | `run_events` feeds the live page. A run stores a hash of each of its tokens, but never a token. |
 | `reviews`, `findings`, `ci_results` | Each row belongs to an exact commit |
 | `releases`, `release_changes`, `deployments`, `environments` | Environments cover previews, staging, and production, and hold the digest that should run and the wake time |
@@ -105,7 +105,7 @@ installation.example.yaml         Domain, owner, model, tier, prices, budget ale
   project-ci.yml                  Shared workflow called by every project
 
 apps/protocol/lib/protocol/       Structs and validation for machine endpoints
-  run.ex, run_event.ex, instruction.ex, cost.ex, ci_result.ex, cluster_state.ex, installation.ex
+  run.ex, run_event.ex, instruction.ex, cost.ex, ci_result.ex, cluster_state.ex, site_size.ex, installation.ex
 
 apps/pumphouse/lib/pumphouse/     The app's business logic
   accounts/                       People, invitations, sessions, GitHub sign-in, Turnstile
@@ -118,7 +118,7 @@ apps/pumphouse/lib/pumphouse/     The app's business logic
   github/                         KMS signing, tokens, repos, rulesets, webhooks, merging
   cluster/                        What should be running, and what is
   content/                        Markdown, ANSI, Unicode markers
-  history.ex, config.ex, repo.ex
+  history.ex, inbox.ex, config.ex, repo.ex
 apps/pumphouse/lib/pumphouse_web/
   endpoint.ex, internal_endpoint.ex, router.ex, internal_router.ex
   plugs/                          Worker secret, session, role, origin, rate limit, security headers
@@ -240,7 +240,7 @@ The spending limit applies from the first model call, but it stays at the defaul
 | 2.3 Gates and inbox | Comments on a change, rejection with a comment, approval of an exact commit, simultaneous actions, and the inbox | The branch moves between loading the page and approving. Two people approve at once. An ordinary comment is recorded in the history and changes no gate. | `B2.7`, `B2.9`, `B2.10` |
 | 2.4 Collisions | Comparing file lists when a `build.md` is written and after each push | Listed and unlisted files | `B2.8` |
 | 2.5 Interrupted runs | Ending runs that must wait, and showing them and interrupted runs in the inbox, with the button from step 1.18 to continue them | Against fakes, with the clock moved forward: an eviction, and an app outage of more than five minutes. Nothing restarts by itself, and a continued run does not rebase. | `B2.12`, `B2.13`, `B2.15` |
-| 2.6 Limits | Settings for the spending and compute limits, and the run queue | Several runs reach the limit together and overshoot by no more than the calls in progress. Raising the limit and a new month each let a developer continue the runs that it ended. A queued run starts when another ends. | `B2.11`, `B2.14` |
+| 2.6 Limits | Settings for the spending limit, the number of active runs, and the CPU and memory of a project's sites, and the run queue. A site's size is one of four, each with a ratio of memory to CPU that Autopilot runs without changing it. The owner cannot set a replica limit until step 4.2, because only production can have more than one. When a size changes, the namespace quota stays at its largest until the old pods are gone, because a smaller one could leave no room for their replacements. | Several runs reach the limit together and overshoot by no more than the calls in progress. Raising the limit and a new month each let a developer continue the runs that it ended. A queued run starts when another ends. A new size reaches the pods, and the quota shrinks only after the old ones are gone. | `B2.11`, `B2.14` |
 
 ## Milestone 3: review
 
@@ -261,7 +261,7 @@ GitHub's rebase merge always writes new commits, so the commit on `main` differs
 | Step | Work | Tests that prove it | Boxes |
 | ---- | ---- | ------------------- | ----- |
 | 4.1 Release states | The transition function, change lists, and numbering | Every allowed transition, and a refusal of every other pair of states | |
-| 4.2 Deployments | Staging on merge, production by digest, first releases, and retries. If the app stops after GitHub merges a change but before the release is created, the retried job finds the merge and creates it. A new release uses a CI result that was already recorded for its commit. When the app starts, it also checks the CI of any release that is still building. Projects made in earlier milestones are deleted and created again. Deleting a project, from step 1.17, now also covers its releases, staging and production sites, and release images. | Failures at the build, staging, and production steps. Against fakes: the app stops between a merge and its release, and CI reports before the release exists. CI for a release ends while the app is down, without reporting, and the release becomes Failed. The production digest always equals the staging digest. Deleting a project with a live release leaves nothing behind. | `B4.1`, `B4.2` |
+| 4.2 Deployments | Staging on merge, production by digest, first releases, and retries. The owner can set a project's replica limit next to the limits from step 2.6. If the app stops after GitHub merges a change but before the release is created, the retried job finds the merge and creates it. A new release uses a CI result that was already recorded for its commit. When the app starts, it also checks the CI of any release that is still building. Projects made in earlier milestones are deleted and created again. Deleting a project, from step 1.17, now also covers its releases, staging and production sites, and release images. | Failures at the build, staging, and production steps. Against fakes: the app stops between a merge and its release, and CI reports before the release exists. CI for a release ends while the app is down, without reporting, and the release becomes Failed. The production digest always equals the staging digest. Deleting a project with a live release leaves nothing behind. | `B4.1`, `B4.2` |
 | 4.3 Approval and rollback | Approving a release with its list, one production deployment at a time, and rollback | A merge in the middle of a production deployment. Rolling back twice. A rollback that fails. After `make offline` and `make online`, sites run the same images and rollback still works, an unhealthy production site keeps the page up, and an unfinished build or deployment counts as failed and can be tried again. Box `B2.9` is repeated for the release gate. | `B4.3`, `B4.4`, `B4.5`, `B4.6`, `B4.7`, `B4.8` |
 | 4.4 Sleeping | Sleep 24 hours after the last deployment or wake, the asleep page, and wake buttons | The clock is moved forward in tests. Constant visits do not delay sleep. A viewer cannot wake a site. | `B4.9` |
 | 4.5 Upgrades and releases | How the upgrade from step 1.16 affects releases. Its commit creates no release, releases that are already built can still be deployed or rolled back to, and one whose build failed or was still running cannot be rebuilt. | An open change, a waiting release, and a failed release all cross an upgrade. CI on the upgrade commit creates no release. | `B4.11` |

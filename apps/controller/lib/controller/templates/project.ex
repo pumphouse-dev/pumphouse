@@ -3,6 +3,7 @@ defmodule Controller.Templates.Project do
   alias Controller.Config
   alias Controller.Templates.Pod
   alias Protocol.ClusterState.{Preview, Project}
+  alias Protocol.SiteSize
 
   @environments [:preview, :staging, :production]
   @labels %{"managed-by" => "pumphouse"}
@@ -12,7 +13,8 @@ defmodule Controller.Templates.Project do
   def namespace(name, environment) when is_binary(name) and environment in @environments,
     do: "p-#{name}-#{environment}"
 
-  def objects(%Project{} = project) do
+  @doc "The quota can be for a larger size than the project's own while its pods are being replaced."
+  def objects(%Project{} = project, quota_size) when is_atom(quota_size) do
     Enum.flat_map(@environments, fn environment ->
       namespace = namespace(project.name, environment)
       metadata = %{name: "project", namespace: namespace, labels: @labels}
@@ -36,7 +38,7 @@ defmodule Controller.Templates.Project do
           apiVersion: "v1",
           kind: "ResourceQuota",
           metadata: metadata,
-          spec: %{hard: quota(environment)}
+          spec: %{hard: quota(environment, quota_size)}
         },
         # The rule selects every pod, so anything it does not list is refused.
         %{
@@ -64,13 +66,13 @@ defmodule Controller.Templates.Project do
     end)
   end
 
-  defp quota(environment) do
+  defp quota(environment, size) do
     pods = if environment == :preview, do: 20, else: 2
 
     %{
       "pods" => "#{pods}",
-      "requests.cpu" => "#{pods * 100}m",
-      "requests.memory" => "#{pods * 256}Mi",
+      "requests.cpu" => "#{pods * 2 * SiteSize.millicores(size)}m",
+      "requests.memory" => "#{pods * SiteSize.mebibytes(size)}Mi",
       "services.loadbalancers" => "0",
       "services.nodeports" => "0",
       "persistentvolumeclaims" => "0"
@@ -79,7 +81,7 @@ defmodule Controller.Templates.Project do
 
   def preview_name(change) when is_binary(change), do: "preview-" <> change
 
-  def preview(%Project{name: project}, %Preview{} = preview, %Config{} = config) do
+  def preview(%Project{name: project, size: size}, %Preview{} = preview, %Config{} = config) do
     metadata = %{
       name: preview_name(preview.change),
       namespace: namespace(project, :preview),
@@ -87,6 +89,9 @@ defmodule Controller.Templates.Project do
     }
 
     selector = %{"app" => metadata.name}
+
+    resources =
+      Pod.resources("#{SiteSize.millicores(size)}m", "#{SiteSize.mebibytes(size)}Mi", "1Gi")
 
     container = %{
       name: "web",
@@ -113,8 +118,10 @@ defmodule Controller.Templates.Project do
           strategy: %{rollingUpdate: %{maxUnavailable: 0, maxSurge: 1}},
           selector: %{matchLabels: selector},
           template: %{
-            metadata: %{labels: Map.merge(metadata.labels, selector)},
-            spec: Pod.spec(container, Pod.resources("50m", "256Mi", "1Gi"))
+            metadata: %{
+              labels: metadata.labels |> Map.merge(selector) |> Map.put("size", "#{size}")
+            },
+            spec: Pod.spec(container, resources)
           }
         }
       },
