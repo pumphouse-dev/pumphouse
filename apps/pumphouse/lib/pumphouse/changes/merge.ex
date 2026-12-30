@@ -141,7 +141,7 @@ defmodule Pumphouse.Changes.Merge do
         refused(change, repo, reason)
 
       {:error, reason} ->
-        save(change, merge_error: to_string(reason))
+        Repo.update_all(merging(change), set: [merge_error: to_string(reason)])
         changed(change)
         {:error, reason}
     end
@@ -179,8 +179,7 @@ defmodule Pumphouse.Changes.Merge do
     with :ok <- GitHub.report_ready(repo, change.head_commit, false) do
       {:ok, _} =
         Repo.transact(fn ->
-          still = from c in Change, where: c.id == ^change.id and c.state == :merging
-          Repo.update_all(still, set: [state: :open, merge_error: reason])
+          Repo.update_all(merging(change), set: [state: :open, merge_error: reason])
 
           if change.merge_error != reason,
             do:
@@ -199,6 +198,9 @@ defmodule Pumphouse.Changes.Merge do
       changed(change)
     end
   end
+
+  # Another job may have finished the merge in the meantime.
+  defp merging(%Change{id: id}), do: from(c in Change, where: c.id == ^id and c.state == :merging)
 
   defp save(%Change{id: id}, fields),
     do: Repo.update_all(from(c in Change, where: c.id == ^id), set: fields)
