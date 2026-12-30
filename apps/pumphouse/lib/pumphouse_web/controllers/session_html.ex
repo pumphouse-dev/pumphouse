@@ -9,7 +9,7 @@ defmodule PumphouseWeb.SessionHTML do
     ~H"""
     <main class="sign-in">
       <h1><.mark />Pumphouse</h1>
-      <p class="muted">Steer agents through a shared software project, from intent to release.</p>
+      <p class="muted">Agentic development that flows</p>
       <p :if={@error} class="error" role="alert"><.icon name="fail" /> {@error}</p>
       <p :if={@actor}><a class="button" href="/projects">Continue to projects</a></p>
       <section class="panel">
@@ -24,7 +24,7 @@ defmodule PumphouseWeb.SessionHTML do
       <section class="panel">
         <h2>Take part</h2>
         <p class="muted">
-          The owner and invited developers sign in with GitHub. Pumphouse reads only your public profile.
+          Invited users may sign in with GitHub. Pumphouse reads only your public profile.
         </p>
         <form action="/session/github" method="post">
           <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
