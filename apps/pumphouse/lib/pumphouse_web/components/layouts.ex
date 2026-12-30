@@ -11,6 +11,15 @@ defmodule PumphouseWeb.Layouts do
         <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()} />
         <meta name="color-scheme" content="dark" />
         <.live_title suffix=" · Pumphouse">{assigns[:page_title] || "Projects"}</.live_title>
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="Pumphouse" />
+        <meta property="og:title" content="Pumphouse" />
+        <meta
+          property="og:description"
+          content="Pumphouse is a collaborative, hosted, agentic development environment for web projects."
+        />
+        <meta property="og:image" content={url(~p"/og.png")} />
+        <meta name="twitter:card" content="summary_large_image" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <link rel="stylesheet" href="/assets/app.css" />
         <script defer src="/vendor/phoenix.min.js">

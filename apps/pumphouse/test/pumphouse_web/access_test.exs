@@ -55,6 +55,16 @@ defmodule PumphouseWeb.AccessTest do
     end
   end
 
+  test "a link preview finds the share image without a session" do
+    page = html_response(get(visit(), "/session"), 200)
+    assert [_, image] = Regex.run(~r/property="og:image" content="([^"]+)"/, page)
+    assert %URI{scheme: "http" <> _, path: "/og.png"} = URI.parse(image)
+
+    conn = get(visit(), "/og.png")
+    assert conn.status == 200
+    assert get_resp_header(conn, "content-type") == ["image/png"]
+  end
+
   test "every route on the internal listener needs the right machine identity", %{run: run} do
     tokens = %{
       owner: Keys.issue(:owner),
