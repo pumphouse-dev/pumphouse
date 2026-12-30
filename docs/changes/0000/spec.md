@@ -750,18 +750,18 @@ The boxes that are still open need two people, and are covered by the [walkthrou
 
 ### 4. Releases
 
-- [ ] Creating a project deploys its starter project to staging and production.
-- [ ] Merging creates a release and deploys it to staging automatically.
-- [ ] When a second change merges before the first is released, the new release lists both, and the first is Retired and can no longer be approved.
-- [ ] Production receives the same image as staging, and only after approval.
-- [ ] A developer can roll back to the release that was live before the current one, a second rollback undoes the first, and a failed rollback leaves the live release running.
-- [ ] When there is no release to roll back to, the rollback button is disabled with an explanation.
-- [ ] A failed build, staging deployment, or production deployment can be tried again without another merge, and a failed production deployment leaves the live release running.
-- [ ] A release created during a production deployment cannot be approved until that deployment finishes, and its change list then reflects what is live. The release being deployed becomes Retired, and still goes live if its deployment is healthy.
-- [ ] Previews and staging sites sleep 24 hours after they were last deployed or woken, visits do not wake them, and a developer can wake them from Pumphouse.
-- [ ] Staging and production pods pass the same isolation tests as previews.
-- [ ] An emergency workflow upgrade updates every project's workflow file, refuses results from the old version, creates no release, and lets open changes merge after a rebase.
-- [ ] The main pages pass an automated accessibility scan, including WCAG AA contrast.
+- [x] Creating a project deploys its starter project to staging and production.
+- [x] Merging creates a release and deploys it to staging automatically.
+- [x] When a second change merges before the first is released, the new release lists both, and the first is Retired and can no longer be approved.
+- [x] Production receives the same image as staging, and only after approval.
+- [x] A developer can roll back to the release that was live before the current one, a second rollback undoes the first, and a failed rollback leaves the live release running.
+- [x] When there is no release to roll back to, the rollback button is disabled with an explanation.
+- [x] A failed build, staging deployment, or production deployment can be tried again without another merge, and a failed production deployment leaves the live release running.
+- [x] A release created during a production deployment cannot be approved until that deployment finishes, and its change list then reflects what is live. The release being deployed becomes Retired, and still goes live if its deployment is healthy.
+- [x] Previews and staging sites sleep 24 hours after they were last deployed or woken, visits do not wake them, and a developer can wake them from Pumphouse.
+- [x] Staging and production pods pass the same isolation tests as previews.
+- [x] An emergency workflow upgrade updates every project's workflow file, refuses results from the old version, creates no release, and lets open changes merge after a rebase.
+- [x] The main pages pass an automated accessibility scan, including WCAG AA contrast.
 - [ ] A day of billing for an idle installation with one project projects to less than $25 per month.
 
 ## To verify during milestone 0

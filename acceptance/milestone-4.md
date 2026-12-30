@@ -82,10 +82,47 @@ Do this in the second half of an hour.
 
 Do this in the second half of an hour.
 
-1. Note the images with the command from above. Approve or roll back to a release, and run `make offline` right away, before it is live.
-2. Run `make online`. It ends without `FORCE=1`. Staging and production run the images from before, and the deployment that did not finish is **Failed** and can be started again.
-3. Roll back, and roll back again.
+1. Note the images with the command from above. A deployment takes seconds, so hold the next one up, and then roll back:
+
+   ```sh
+   kubectl --kubeconfig=_build/pumphouse-kubeconfig create quota hold --hard=pods=1 -n p-walk-release-production
+   ```
+
+2. Run `make offline` while **Production** shows **Being deployed**. Then take the quota away again, with `delete quota hold` in place of `create quota hold --hard=pods=1`.
+3. Run `make online`. It ends without `FORCE=1`. Staging and production run the images from before, and the deployment that did not finish is **Failed** and can be started again.
+4. Roll back, and roll back again.
 
 ## Clean up and record the result
 
 Delete `walk-release` in its settings. Its repo, its three namespaces, and its two image repositories are gone. Add the date, the commit, and anything that differed to the end of this file.
+
+### 2026-12-29, commits `f6e41b2` to `084ab43`
+
+An agent followed the steps with `session.py` and `app.mjs`, which act as the owner. The fixes below were deployed along the way.
+
+| Section | Result |
+| ------- | ------ |
+| Before you start | Passed. Release 1 was live about two minutes after the project was created. |
+| Release two changes at once | Passed. A merge reached staging in about a minute, and an approval reached production in about 20 seconds. |
+| Try to break out | Passed all 183 checks. Staging and production each passed the same 39 as the preview. |
+| Fail at every step, and roll back | Passed, after two fixes. A rollback took about 15 seconds. |
+| Sleep | Passed, after one fix. Waking staging took about a minute. The step for a viewer was not done, because starting a viewer's session needs a person to pass the CAPTCHA. Tests in CI cover it. |
+| Upgrade the workflow | Passed for all three projects. `check_github.py` also passed all 24 checks, and shows that results and images from the older version are refused. |
+| Go offline and come back | Passed |
+| Clean up | Passed. The project was gone after about 20 seconds. |
+
+Gemini cost $6.88 for the six changes.
+
+What differed from the steps:
+
+- The steps were put into their present order along the way, so that the failures fit into the halves of each hour.
+- `walk-python` and `walk-typescript` were kept for the idle day, which has not been measured yet.
+- An unhealthy production site that holds up `make online` was tested only with fakes.
+
+Problems found and fixed:
+
+- **Build it again**, pressed within seconds of a failure, took the CI run that was still ending for a new one. Nothing was built, and the release failed a second time. It now asks to try again in a moment.
+- For up to a minute after a site fell asleep, visitors saw an error page from Cloudflare, which replaces every page with status 502. Pumphouse's own page now has status 503, and says that the site is asleep, starting, or not healthy.
+- Changing how many copies of a site run restarted all of them.
+- The first release of a project from an earlier milestone would have gone to production without an approval, although it contains a change. This was found by reading the code.
+- The spacing was off in two places on the new pages.
