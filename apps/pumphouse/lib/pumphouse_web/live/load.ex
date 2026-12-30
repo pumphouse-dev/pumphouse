@@ -56,6 +56,9 @@ defmodule PumphouseWeb.Load do
     end
   end
 
+  @doc "Empties a form after its text was accepted. A refused text stays, so it can be corrected."
+  def reset_form(socket, id) when is_binary(id), do: push_event(socket, "reset", %{id: id})
+
   def refused(socket, :forbidden), do: put_flash(socket, :error, "You cannot do that.")
   def refused(socket, reason) when is_binary(reason), do: put_flash(socket, :error, reason)
 

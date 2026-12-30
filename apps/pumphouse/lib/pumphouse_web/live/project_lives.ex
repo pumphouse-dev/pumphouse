@@ -11,7 +11,7 @@ defmodule PumphouseWeb.ProjectsLive do
 
   def render(assigns) do
     ~H"""
-    <.page flash={@flash} actor={@actor}>
+    <.page flash={@flash} actor={@actor} connected={@connected}>
       <div class="title">
         <h1>Projects</h1>
         <.link :if={@owner} class="button primary" navigate={~p"/projects/new"}>New project</.link>
@@ -54,7 +54,12 @@ defmodule PumphouseWeb.NewProjectLive do
 
   def render(assigns) do
     ~H"""
-    <.page flash={@flash} actor={@actor} crumbs={[{"New project", ~p"/projects/new"}]}>
+    <.page
+      flash={@flash}
+      actor={@actor}
+      connected={@connected}
+      crumbs={[{"New project", ~p"/projects/new"}]}
+    >
       <h1>New project</h1>
       <p class="muted">
         Pumphouse creates a public GitHub repo with a starter page. You choose the stack in the first change.
@@ -115,7 +120,12 @@ defmodule PumphouseWeb.ProjectLive do
 
   def render(assigns) do
     ~H"""
-    <.page flash={@flash} actor={@actor} crumbs={[{@project.name, ~p"/projects/#{@project.name}"}]}>
+    <.page
+      flash={@flash}
+      actor={@actor}
+      connected={@connected}
+      crumbs={[{@project.name, ~p"/projects/#{@project.name}"}]}
+    >
       <div class="title">
         <h1>{@project.name}</h1>
         <.project_badge state={@project.state} />
@@ -176,6 +186,7 @@ defmodule PumphouseWeb.ChangesLive do
     <.page
       flash={@flash}
       actor={@actor}
+      connected={@connected}
       crumbs={[
         {@project.name, ~p"/projects/#{@project.name}"},
         {"Changes", ~p"/projects/#{@project.name}/changes"}
@@ -222,6 +233,7 @@ defmodule PumphouseWeb.HistoryLive do
     <.page
       flash={@flash}
       actor={@actor}
+      connected={@connected}
       crumbs={[
         {@project.name, ~p"/projects/#{@project.name}"},
         {"History", ~p"/projects/#{@project.name}/history"}
@@ -272,6 +284,7 @@ defmodule PumphouseWeb.SettingsLive do
     <.page
       flash={@flash}
       actor={@actor}
+      connected={@connected}
       crumbs={[
         {@project.name, ~p"/projects/#{@project.name}"},
         {"Settings", ~p"/projects/#{@project.name}/settings"}

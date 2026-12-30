@@ -301,8 +301,24 @@ defmodule PumphouseWeb.AccessTest do
     assert Runs.active(change).stage == :spec
     view |> element("button", "Stop") |> render_click()
     assert Runs.active(change) == nil
+    view |> form("#instruct", %{"text" => "  "}) |> render_submit()
+    refute_push_event(view, "reset", %{}, 50)
     view |> form("#instruct", %{"text" => "Keep it small"}) |> render_submit()
+    assert_push_event(view, "reset", %{id: "instruct"})
     assert Runs.active(change)
+  end
+
+  test "controls stay disabled until the page connects", %{run: run} do
+    change = "/projects/shop/changes/0001"
+
+    for path <-
+          ["/projects/new", "/projects/shop", "/projects/shop/settings"] ++
+            [change, change <> "/intent", "#{change}/runs/#{run.id}"] do
+      conn = get(signed_in(), path)
+      assert html_response(conn, 200) =~ ~r/<fieldset class="controls" disabled/, path
+      {:ok, _view, html} = live(conn)
+      refute html =~ ~r/<fieldset[^>]* disabled/, path
+    end
   end
 
   test "a run's page follows it live", %{change: change} do

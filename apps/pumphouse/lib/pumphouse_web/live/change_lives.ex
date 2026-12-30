@@ -28,7 +28,7 @@ defmodule PumphouseWeb.ChangeLive do
   end
 
   def handle_event("instruct", %{"text" => text}, socket) when is_binary(text),
-    do: act(socket, &Changes.instruct(&1, &2, text))
+    do: act(socket, &Changes.instruct(&1, &2, text), &Load.reset_form(&1, "instruct"))
 
   def handle_event("continue", _params, socket), do: act(socket, &Changes.continue/2)
 
@@ -39,16 +39,16 @@ defmodule PumphouseWeb.ChangeLive do
     end
   end
 
-  defp act(socket, action) do
+  defp act(socket, action, done \\ &Function.identity/1) do
     case action.(socket.assigns.actor, socket.assigns.change) do
-      :ok -> {:noreply, clear_flash(socket)}
+      :ok -> {:noreply, socket |> clear_flash() |> done.()}
       {:error, reason} -> {:noreply, Load.refused(socket, reason)}
     end
   end
 
   def render(assigns) do
     ~H"""
-    <.page flash={@flash} actor={@actor} crumbs={Load.crumbs(@change)} wide>
+    <.page flash={@flash} actor={@actor} connected={@connected} crumbs={Load.crumbs(@change)} wide>
       <div class="title">
         <h1><code>{Change.label(@change)}</code> <.untrusted text={@change.title} /></h1>
       </div>
@@ -209,7 +209,12 @@ defmodule PumphouseWeb.StageLive do
 
   def render(assigns) do
     ~H"""
-    <.page flash={@flash} actor={@actor} crumbs={Load.crumbs(@change, [{gate_name(@stage), @stage}])}>
+    <.page
+      flash={@flash}
+      actor={@actor}
+      connected={@connected}
+      crumbs={Load.crumbs(@change, [{gate_name(@stage), @stage}])}
+    >
       <.gates change={@change} project={@project} />
       <p :if={!@text} class="muted">The agent has not written this file yet.</p>
       <.markdown :if={@text} text={@text} />
@@ -265,7 +270,12 @@ defmodule PumphouseWeb.ApprovalsLive do
 
   def render(assigns) do
     ~H"""
-    <.page flash={@flash} actor={@actor} crumbs={Load.crumbs(@change, [{"Approvals", "approvals"}])}>
+    <.page
+      flash={@flash}
+      actor={@actor}
+      connected={@connected}
+      crumbs={Load.crumbs(@change, [{"Approvals", "approvals"}])}
+    >
       <h1>Approvals</h1>
       <p :if={@approvals == []} class="muted">Nobody has decided on a gate yet.</p>
       <ul :if={@approvals != []} class="rows history">
@@ -307,7 +317,12 @@ defmodule PumphouseWeb.PreviewLive do
 
   def render(assigns) do
     ~H"""
-    <.page flash={@flash} actor={@actor} crumbs={Load.crumbs(@change, [{"Preview", "preview"}])}>
+    <.page
+      flash={@flash}
+      actor={@actor}
+      connected={@connected}
+      crumbs={Load.crumbs(@change, [{"Preview", "preview"}])}
+    >
       <h1>Preview</h1>
       <p :if={!@change.preview} class="muted">
         A preview appears once the change has a pull request and its CI passes.

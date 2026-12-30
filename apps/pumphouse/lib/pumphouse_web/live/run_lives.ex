@@ -20,7 +20,12 @@ defmodule PumphouseWeb.RunsLive do
 
   def render(assigns) do
     ~H"""
-    <.page flash={@flash} actor={@actor} crumbs={Load.crumbs(@change, [{"Runs", "runs"}])}>
+    <.page
+      flash={@flash}
+      actor={@actor}
+      connected={@connected}
+      crumbs={Load.crumbs(@change, [{"Runs", "runs"}])}
+    >
       <h1>Runs</h1>
       <ul class="rows">
         <li :for={run <- @runs}>
@@ -78,7 +83,7 @@ defmodule PumphouseWeb.RunLive do
   end
 
   def handle_event("instruct", %{"text" => text}, socket) when is_binary(text),
-    do: act(socket, &Changes.instruct(&1, &2, text))
+    do: act(socket, &Changes.instruct(&1, &2, text), &Load.reset_form(&1, "instruct"))
 
   def handle_event("stop", _params, socket),
     do: act(socket, fn actor, _change -> Runs.stop(actor, socket.assigns.run) end)
@@ -96,9 +101,9 @@ defmodule PumphouseWeb.RunLive do
     end
   end
 
-  defp act(socket, action) do
+  defp act(socket, action, done \\ &Function.identity/1) do
     case action.(socket.assigns.actor, socket.assigns.change) do
-      :ok -> {:noreply, socket |> clear_flash() |> reload()}
+      :ok -> {:noreply, socket |> clear_flash() |> reload() |> done.()}
       {:error, reason} -> {:noreply, Load.refused(socket, reason)}
     end
   end
@@ -108,6 +113,7 @@ defmodule PumphouseWeb.RunLive do
     <.page
       flash={@flash}
       actor={@actor}
+      connected={@connected}
       crumbs={Load.crumbs(@change, [{"Runs", "runs"}, {@run.id, "runs/#{@run.id}"}])}
       wide
     >

@@ -6,6 +6,11 @@ defmodule PumphouseWeb.Components do
 
   attr :flash, :map, required: true
   attr :actor, :map, required: true
+
+  attr :connected, :boolean,
+    required: true,
+    doc: "Controls stay disabled until this is true, because a click before then would be lost"
+
   attr :crumbs, :list, default: [], doc: "Pairs of a label and a path"
   attr :wide, :boolean, default: false
   slot :inner_block, required: true
@@ -35,7 +40,9 @@ defmodule PumphouseWeb.Components do
       </p>
       <p :if={message = Phoenix.Flash.get(@flash, :info)}><.icon name="pass" /> {message}</p>
     </div>
-    <main id="content" class={@wide && "wide"}>{render_slot(@inner_block)}</main>
+    <main id="content" class={@wide && "wide"}>
+      <fieldset class="controls" disabled={not @connected}>{render_slot(@inner_block)}</fieldset>
+    </main>
     """
   end
 

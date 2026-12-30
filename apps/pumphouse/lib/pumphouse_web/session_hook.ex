@@ -22,6 +22,7 @@ defmodule PumphouseWeb.SessionHook do
          actor: actor,
          can_act: Actor.allowed?(actor, :developer),
          owner: actor.role == :owner,
+         connected: connected?(socket),
          page_title: nil
        )
        |> attach_hook(:access, :handle_event, &check_event(token, &1, &2, &3))

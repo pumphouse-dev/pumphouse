@@ -88,8 +88,28 @@ defmodule PumphouseWeb.BrowserTest do
 
     input = JSON.encode!(%{paths: paths, framed: "/session", secret: "worker-secret", app: 4102})
 
+    run_script("hostile.mjs", input)
+  end
+
+  test "controls wait for the page to connect, and a sent instruction leaves the box" do
+    agent_finishes(change(project()), %{"changes/0001/intent.md" => "# Intent"})
+    name = "__Host-pumphouse"
+    %{^name => cookie} = get(signed_in(), "/projects").resp_cookies
+
+    input =
+      JSON.encode!(%{
+        cookie: %{name: name, value: cookie.value, secure: true, httpOnly: true, sameSite: "Lax"},
+        change: "/projects/shop/changes/0001",
+        secret: "worker-secret",
+        app: 4102
+      })
+
+    run_script("controls.mjs", input)
+  end
+
+  defp run_script(script, input) do
     {output, status} =
-      System.cmd("node", ["hostile.mjs", input],
+      System.cmd("node", [script, input],
         cd: Path.expand("../browser", __DIR__),
         stderr_to_stdout: true
       )

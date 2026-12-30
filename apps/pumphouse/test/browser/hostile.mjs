@@ -1,33 +1,14 @@
 // Opens pages full of hostile content in a real browser, and fails if any script runs or any text stays hidden.
 import http from "node:http";
-import net from "node:net";
 import { chromium } from "playwright";
+import { startWorker } from "./worker.mjs";
 
 const { paths, framed, secret, app } = JSON.parse(process.argv[2]);
 const port = 4104;
 const failures = [];
 const expect = (ok, what) => ok || failures.push(what);
 
-// This stands in for the Worker, which adds the secret to requests and to LiveView connections.
-const worker = http.createServer((request, response) => {
-  const headers = { ...request.headers, "x-pumphouse-worker": secret };
-  const onward = http.request({ host: "127.0.0.1", port: app, path: request.url, method: request.method, headers }, (answer) => {
-    response.writeHead(answer.statusCode, answer.rawHeaders);
-    answer.pipe(response);
-  });
-  request.pipe(onward);
-});
-worker.on("upgrade", (request, socket) => {
-  const onward = net.connect(app, "127.0.0.1", () => {
-    const lines = [`${request.method} ${request.url} HTTP/1.1`, `x-pumphouse-worker: ${secret}`];
-    for (let i = 0; i < request.rawHeaders.length; i += 2) lines.push(`${request.rawHeaders[i]}: ${request.rawHeaders[i + 1]}`);
-    onward.write(lines.join("\r\n") + "\r\n\r\n");
-    socket.pipe(onward).pipe(socket);
-  });
-  onward.on("error", () => socket.destroy());
-  socket.on("error", () => onward.destroy());
-});
-await new Promise((ready) => worker.listen(port, "127.0.0.1", ready));
+await startWorker({ port, app, secret });
 
 // This stands in for a preview that tries to frame the app.
 const preview = http.createServer((_request, response) => {

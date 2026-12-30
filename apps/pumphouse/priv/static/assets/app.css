@@ -44,6 +44,7 @@ ul, ol { margin: 0; padding: 0; }
 
 main { max-width: 52rem; margin: 0 auto; padding: 2.5rem 1.5rem 6rem; }
 main.wide { max-width: 72rem; }
+.controls { min-width: 0; margin: 0; padding: 0; border: 0; }
 .flash p { max-width: none; margin: 0; padding: 0.75rem 1.5rem; border-bottom: 1px solid var(--line); background: var(--raised); }
 .title { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
 .title h1 { margin: 0; }
