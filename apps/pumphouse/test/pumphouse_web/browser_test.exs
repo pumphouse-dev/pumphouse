@@ -1,7 +1,7 @@
 defmodule PumphouseWeb.BrowserTest do
   @moduledoc "Needs `npm ci` and `npx playwright install chromium` in `test/browser`."
   use Pumphouse.Case
-  alias Pumphouse.Runs
+  alias Pumphouse.{Changes, Releases, Runs}
 
   @moduletag :browser
   @moduletag timeout: 90_000
@@ -117,6 +117,99 @@ defmodule PumphouseWeb.BrowserTest do
 
     input = JSON.encode!(%{paths: paths, framed: "/session", secret: "worker-secret", app: 4102})
     run_script("hostile.mjs", input)
+  end
+
+  test "nothing that a release, its build, or its sites report can run or hide" do
+    project = live_project()
+    hostile = ["<script>window.pwned", "U+202E", "onerror="]
+    error = "\e[31mfailed\e[0m #{@script} \u202E #{@image}"
+
+    change = merge_change(project, %{"a.py" => "1"})
+    Repo.update!(Ecto.Changeset.change(change, title: "Title #{@script} \u202E #{@image}"))
+    reaches_staging(project)
+    goes_live(project)
+    merge_change(project, %{"b.py" => "1"})
+    commit = Releases.newest(project.id).commit
+    Fake.set_log(error)
+    Fake.set_ci(project.github_repo_id, commit, %{id: 90, completed: true})
+    main_ends(project, commit, :failure)
+    run_jobs()
+    pages = [%{path: "/projects/shop/releases/3", visible: hostile}]
+    hostile_pages(pages ++ [%{path: "/projects/shop/environments/production", visible: hostile}])
+
+    :ok = Releases.retry(actor(), Releases.newest(project.id))
+    main_ends(project, commit, :success, 91)
+    site_is(project, :staging, :failed, error)
+
+    hostile_pages([
+      %{path: "/projects/shop/releases/3", visible: hostile},
+      %{path: "/projects/shop/environments/staging", visible: hostile},
+      %{path: "/projects/shop/environments/staging/deployments", visible: hostile, open: true}
+    ])
+  end
+
+  test "the main pages pass an accessibility scan" do
+    project = live_project()
+    merge_change(project, %{"a.py" => "1"})
+    reaches_staging(project)
+
+    change = project |> change_with_pull(%{"package.json" => "{}"})
+
+    review =
+      review_finishes(change, [:major, {:minor, "a.py"}]) |> Pumphouse.Reviews.list() |> hd()
+
+    Runs.stop(actor(), Runs.active(change))
+    ci_fails(change)
+    :ok = Changes.comment(actor(), change, "Look at **this**")
+    run = Runs.latest(change)
+
+    intent =
+      agent_finishes(change(project, "Waits for its intent"), %{
+        "changes/0003/intent.md" => "# Intent\n\n| One | Two |\n| --- | --- |\n| `1` | 2 |\n"
+      })
+
+    shop = "/projects/shop"
+    first = shop <> "/changes/0002"
+
+    scan = fn paths ->
+      input = %{cookie: cookie(signed_in()), paths: paths, secret: "worker-secret", app: 4102}
+      run_script("accessible.mjs", JSON.encode!(input))
+    end
+
+    scan.(
+      ["/projects", "/projects/new", "/approvals", shop, shop <> "/settings", shop <> "/history"] ++
+        [first, first <> "/approvals", first <> "/preview", first <> "/comments"] ++
+        [first <> "/runs/#{run.id}", first <> "/reviews/#{review.id}"] ++
+        [shop <> "/changes/0003", shop <> "/changes/0003/intent"] ++
+        [shop <> "/releases", shop <> "/releases/1", shop <> "/releases/2"] ++
+        [shop <> "/releases/2/approvals", shop <> "/environments/production/deployments"] ++
+        [shop <> "/environments/staging", shop <> "/environments/production"]
+    )
+
+    # The same pages while something runs, sleeps, or has failed.
+    {_run, _token} = start_run(intent |> approve_intent())
+    goes_live(project)
+    merge_change(project, %{"c.py" => "1"})
+    Fake.set_log("broken")
+    main_ends(project, Releases.newest(project.id).commit, :failure)
+    run_jobs()
+    Releases.Sleep.tick(DateTime.add(DateTime.utc_now(), 25, :hour))
+
+    scan.(
+      ["/approvals", shop, shop <> "/changes/0003", shop <> "/releases/3"] ++
+        [shop <> "/changes/0003/runs/#{Runs.latest(intent).id}"] ++
+        [shop <> "/environments/staging", shop <> "/environments/production"]
+    )
+  end
+
+  defp approve_intent(change) do
+    {:ok, :approved} = Changes.approve(actor(), change, :intent, change.head_commit)
+    reload(change)
+  end
+
+  defp hostile_pages(paths) do
+    input = %{paths: paths, framed: "/session", secret: "worker-secret", app: 4102}
+    run_script("hostile.mjs", JSON.encode!(input))
   end
 
   test "controls wait for the page to connect, and a sent instruction leaves the box" do

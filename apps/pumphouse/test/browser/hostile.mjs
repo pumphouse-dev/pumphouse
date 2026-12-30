@@ -40,9 +40,10 @@ await page.evaluate(() => {
 });
 await page.waitForURL(`${base}/projects`);
 
-for (const [index, { path, visible }] of paths.entries()) {
+for (const [index, { path, visible, open }] of paths.entries()) {
   await page.goto(base + path);
   await page.waitForSelector(".phx-connected");
+  if (open) await page.evaluate(() => document.querySelectorAll("details").forEach((details) => (details.open = true)));
   const seen = await page.evaluate(() => ({
     text: document.body.innerText,
     ran: window.pwned === true,

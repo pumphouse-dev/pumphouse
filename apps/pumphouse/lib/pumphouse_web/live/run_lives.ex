@@ -144,12 +144,14 @@ defmodule PumphouseWeb.RunLive do
         <.instructions instructions={@instructions} />
       </section>
       <h2>Activity</h2>
-      <ol id="events" class="log" phx-update="stream" role="log" aria-label="Run activity">
-        <li :for={{id, event} <- @streams.events} id={id} class={event.kind}>
-          <span class="kind">{event_name(event.kind)}</span>
-          <pre><.untrusted text={event.text} terminal /></pre>
-        </li>
-      </ol>
+      <div role="log" aria-label="Run activity">
+        <ol id="events" class="log" phx-update="stream">
+          <li :for={{id, event} <- @streams.events} id={id} class={event.kind}>
+            <span class="kind">{event_name(event.kind)}</span>
+            <pre><.untrusted text={event.text} terminal /></pre>
+          </li>
+        </ol>
+      </div>
       <section :if={@can_act and @change.state == :open} class="panel">
         <.instructions :if={@waiting != []} instructions={@waiting} />
         <.write_box id="instruct" event="instruct" label="Tell the agent something" button="Send" />
