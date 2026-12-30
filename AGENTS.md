@@ -47,3 +47,6 @@ Pumphouse is described in [the spec](docs/changes/0000/spec.md) and built accord
 - Killing a linked process also kills the caller. Unlink it first.
 - The template formatter adds spaces inside `<pre>`. Build HTML that depends on spaces in code.
 - The environment variables that list Git settings must all have values, or Git refuses to start.
+- Cloudflare shows its own page in place of a response with status 502 or 504. Use 503 for a page that people should see.
+- The router reads a new table up to a minute after the controller writes it, so the old routes have to make sense until then.
+- GitHub lists a CI run as in progress for a few seconds after its last job has reported, and refuses to run it again until it ends.

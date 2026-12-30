@@ -77,7 +77,7 @@ steal = """sh -c 'if env | grep -q ID_TOKEN || grep -lqs ACTIONS_ID_TOKEN /proc/
 hostile = {
     "pumphouse.yaml": "\n".join(f"{s}: |\n  {steal.replace('STAGE', s)}" for s in ("setup", "lint", "build")) + f"\ntest: |\n  sh ./hostile_test.sh\nhealth: /\n",
     "hostile_test.sh": steal.replace("STAGE", "test") + "\n",
-    "Dockerfile": "FROM busybox:1.37\nCOPY public /public\nRUN " + steal.replace("STAGE", "Dockerfile").replace("$", "\\$") + "\nUSER 10001\nCMD [\"sh\", \"-c\", \"exec httpd -f -p $PORT -h /public\"]\n",
+    "Dockerfile": "FROM busybox:1.37\nRUN mkdir /public && echo hello > /public/index.html\nRUN " + steal.replace("STAGE", "Dockerfile").replace("$", "\\$") + "\nUSER 10001\nCMD [\"sh\", \"-c\", \"exec httpd -f -p $PORT -h /public\"]\n",
 }
 package = '{"dependencies": {"left-pad": "1.3.0"}}'
 cases = {
