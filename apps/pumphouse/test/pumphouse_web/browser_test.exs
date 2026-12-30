@@ -93,18 +93,37 @@ defmodule PumphouseWeb.BrowserTest do
 
   test "controls wait for the page to connect, and a sent instruction leaves the box" do
     agent_finishes(change(project()), %{"changes/0001/intent.md" => "# Intent"})
-    name = "__Host-pumphouse"
-    %{^name => cookie} = get(signed_in(), "/projects").resp_cookies
 
     input =
       JSON.encode!(%{
-        cookie: %{name: name, value: cookie.value, secure: true, httpOnly: true, sameSite: "Lax"},
+        cookie: cookie(signed_in()),
         change: "/projects/shop/changes/0001",
         secret: "worker-secret",
         app: 4102
       })
 
     run_script("controls.mjs", input)
+  end
+
+  test "a page that is open closes by itself when its person's invitation is revoked" do
+    agent_finishes(change(project()), %{"changes/0001/intent.md" => "# Intent"})
+
+    input =
+      JSON.encode!(%{
+        owner: cookie(signed_in()),
+        developer: cookie(developer()),
+        change: "/projects/shop/changes/0001",
+        secret: "worker-secret",
+        app: 4102
+      })
+
+    run_script("revoked.mjs", input)
+  end
+
+  defp cookie(browser) do
+    name = "__Host-pumphouse"
+    %{^name => cookie} = get(browser, "/projects").resp_cookies
+    %{name: name, value: cookie.value, secure: true, httpOnly: true, sameSite: "Lax"}
   end
 
   defp run_script(script, input) do

@@ -151,6 +151,7 @@ textarea { resize: vertical; }
   .gates li::before { left: 0.5rem; right: auto; top: 0; bottom: -0.75rem; width: 2px; height: auto; }
   .gates li:last-child::before { display: none; }
   .log li { grid-template-columns: 1fr; gap: 0.125rem; }
+  .inbox > li > a:first-child { flex-basis: 100%; flex-wrap: wrap; }
   main { padding: 1.5rem 1rem 4rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
