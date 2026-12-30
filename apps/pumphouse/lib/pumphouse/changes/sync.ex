@@ -28,7 +28,8 @@ defmodule Pumphouse.Changes.Sync do
          {:ok, pull} <- GitHub.find_pull(repo, branch),
          :ok <- if(pull, do: Changes.pull_changed(change, pull.number, pull.state), else: :ok),
          {:ok, ci_run} <- GitHub.ci_run(repo, head) do
-      if ci_run, do: CI.seen(change, head, ci_run), else: :ok
+      if ci_run, do: CI.seen(change, head, ci_run)
+      Changes.advance(change)
     else
       {:ok, nil} -> :ok
       {:error, reason} -> {:error, reason}

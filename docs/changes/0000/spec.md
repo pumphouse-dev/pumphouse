@@ -730,9 +730,9 @@ The boxes that are still open need two people, and are covered by the [walkthrou
 ### 3. Review
 
 - [ ] A pull request cannot be approved or merged until its latest commit has a completed fresh review.
-- [ ] The first review with findings sends all of them to the build run as one batch, and the fixes are reviewed again, without any action by a person.
-- [ ] Findings that remain after the automatic fix pass are shown to the approver, do not block approval, and do not start another build run by themselves.
-- [ ] The Test gate cannot be approved until the automatic fix pass and the review after it finish, and a later push reopens it.
+- [x] The first review with findings sends all of them to the build run as one batch, and the fixes are reviewed again, without any action by a person.
+- [x] Findings that remain after the automatic fix pass are shown to the approver, do not block approval, and do not start another build run by themselves.
+- [x] The Test gate cannot be approved until the automatic fix pass and the review after it finish, and a later push reopens it.
 - [ ] A major finding in a review after a clean rebase reopens an approved pull request gate, so the change cannot merge until a developer has seen it.
 - [ ] The pull request gate lists every changed file that the approved `build.md` does not.
 - [ ] Changes to manifests, lockfiles, and package registry settings are highlighted, in both Python and TypeScript projects.
@@ -745,7 +745,7 @@ The boxes that are still open need two people, and are covered by the [walkthrou
 - [x] Approving a Build gate never leads straight to the same gate reopening when the next run starts.
 - [ ] A failed CI job or preview deployment appears in the approval inbox and starts nothing by itself. A developer can send the error to the agent with one button.
 - [ ] Closing an unmerged change stops its run, closes its pull request, and removes its preview and image. Its records can still be viewed, its number is not reused, and a merged change cannot be closed.
-- [ ] An instruction sent during a review reaches the next build run.
+- [x] An instruction sent during a review reaches the next build run.
 - [x] Rebases and conflict fixes go ahead even when a project's limit on active runs is reached.
 
 ### 4. Releases

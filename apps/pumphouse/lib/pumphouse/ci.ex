@@ -2,7 +2,7 @@ defmodule Pumphouse.CI do
   @moduledoc "Accepts CI results, but only from the shared workflow at the accepted version and the project's own repo."
   alias Pumphouse.Changes.Change
   alias Pumphouse.CI.Result
-  alias Pumphouse.{Config, Events, History, Previews, Repo}
+  alias Pumphouse.{Changes, Config, Events, History, Previews, Repo}
   alias Pumphouse.Projects.Project
   alias Protocol.CiResult
 
@@ -83,6 +83,7 @@ defmodule Pumphouse.CI do
       change = Repo.get!(Change, change.id)
       Previews.refresh(change)
       if fields[:digest], do: Previews.published_late(change)
+      Changes.advance(change)
     end
 
     result

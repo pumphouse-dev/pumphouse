@@ -2,7 +2,7 @@ defmodule Pumphouse.Cluster do
   @moduledoc "What should be running in the cluster, and what the controller says is running."
   import Ecto.Query
   alias Pumphouse.Changes.Change
-  alias Pumphouse.{Events, Repo, Runs}
+  alias Pumphouse.{Changes, Events, Repo, Runs}
   alias Pumphouse.Projects.Project
   alias Pumphouse.Releases.Environment
   alias Pumphouse.Runs.Run
@@ -109,7 +109,8 @@ defmodule Pumphouse.Cluster do
         join: c in assoc(e, :change),
         where:
           e.kind == :preview and p.name == ^report.project and
-            c.number == ^String.to_integer(report.change)
+            c.number == ^String.to_integer(report.change),
+        preload: [change: c]
 
     case {Repo.one(query), report} do
       {%Environment{state: :removing} = preview, %{state: :removed}} ->
@@ -128,6 +129,7 @@ defmodule Pumphouse.Cluster do
 
   defp save_preview(%Environment{} = preview, fields) do
     Repo.update_all(from(e in Environment, where: e.id == ^preview.id), set: fields)
+    Changes.advance(preview.change)
     Events.change_changed(preview.project_id, preview.change_id)
   end
 

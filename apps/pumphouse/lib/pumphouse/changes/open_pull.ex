@@ -38,6 +38,7 @@ defmodule Pumphouse.Changes.OpenPull do
              "This change is managed in Pumphouse: #{url}"
            ) do
       Changes.pull_changed(change, number, :open)
+      Changes.advance(change)
       Changes.enqueue_sync(change)
       :ok
     end

@@ -75,109 +75,15 @@ defmodule Runner.Git do
 
   defp moved, do: {:error, {:interrupted, "The branch moved while the run was starting."}}
 
-  def archive(%__MODULE__{} = git) do
-    {:ok, archive} = run(git, ["archive", "--format=tar", git.base])
+  @doc "The project's files at the base, without those that are named."
+  def archive(%__MODULE__{} = git, except \\ []) when is_list(except) do
+    paths = ["." | Enum.map(except, &":(exclude)#{&1}")]
+    {:ok, archive} = run(git, ["archive", "--format=tar", git.base, "--" | paths])
     archive
   end
 
-  @doc """
-  Replays the branch's commits on the latest `main` in the clone, and pushes nothing. If a
-  commit conflicts, it and the ones after it are merged as one, because later commits often
-  settle the conflict. What still conflicts becomes a commit for the sandbox to start from.
-  """
-  def rebase(%__MODULE__{head: head} = git) when is_binary(head) do
-    with {:ok, main} <- run(git, ["rev-parse", "--verify", "refs/remotes/origin/main"]),
-         main = String.trim(main),
-         {:ok, fork} <- run(git, ["merge-base", main, head]),
-         {:ok, commits} <-
-           run(git, ["rev-list", "--reverse", "--topo-order", "--parents", "#{main}..#{head}"]) do
-      fork = String.trim(fork)
-      commits = commits |> String.split("\n", trim: true) |> Enum.map(&String.split/1)
-
-      cond do
-        fork == main -> {:ok, git, head}
-        Enum.all?(commits, &(length(&1) == 2)) -> replay(git, commits, main)
-        true -> combine(git, Enum.map(commits, &hd/1), fork, main)
-      end
-    else
-      {:error, _output} ->
-        {:error, {:failed, "The branch has no history in common with main."}}
-    end
-  end
-
-  defp replay(git, [], onto), do: {:ok, git, onto}
-
-  defp replay(git, [[commit, parent] | rest] = commits, onto) do
-    case merge(git, parent, onto, commit) do
-      {:clean, tree} ->
-        message = message(git, commit)
-        replay(git, rest, new_commit(git, tree, onto, message, author(git, commit)))
-
-      {:conflicts, _tree, _paths, _notes} ->
-        combine(git, Enum.map(commits, &hd/1), parent, onto)
-    end
-  end
-
-  # The tags give the conflict markers names that an agent understands.
-  defp combine(git, commits, parent, onto) do
-    messages = Enum.map(commits, &message(git, &1))
-    {:ok, _} = run(git, ["update-ref", "refs/tags/main", onto])
-    {:ok, _} = run(git, ["update-ref", "refs/tags/change", git.head])
-
-    case merge(git, parent, "main", "change") do
-      {:clean, tree} ->
-        {:ok, git, new_commit(git, tree, onto, Enum.join(messages, "\n\n"))}
-
-      {:conflicts, tree, paths, notes} ->
-        marked = write_commit(git, tree, onto, "Conflicts")
-
-        {:conflicts,
-         %{git | base: marked, parent: onto, conflicts: paths, notes: notes, messages: messages}}
-    end
-  end
-
-  defp merge(git, base, ours, theirs) do
-    arguments = ["merge-tree", "--write-tree", "-z", "--name-only", "--merge-base=#{base}"]
-
-    case execute(git, arguments ++ [ours, theirs]) do
-      {output, 0} ->
-        {:clean, output |> String.split(<<0>>) |> hd()}
-
-      {output, 1} ->
-        [names, details] = String.split(output, <<0, 0>>, parts: 2)
-        [tree | paths] = String.split(names, <<0>>)
-        notes = for note <- String.split(details, <<0>>), note =~ ~r/\ACONFLICT .*: /, do: note
-        {:conflicts, tree, paths, Enum.map(notes, &String.trim/1)}
-    end
-  end
-
-  defp message(git, commit) do
-    {:ok, message} = run(git, ["log", "-1", "--format=%B", commit])
-    String.trim(message)
-  end
-
-  defp author(git, commit) do
-    {:ok, author} = run(git, ["log", "-1", "--format=%an%x00%ae%x00%aI", commit])
-
-    case author |> String.trim() |> String.split(<<0>>) do
-      [name, email, date] when name != "" and email != "" ->
-        [{"GIT_AUTHOR_NAME", name}, {"GIT_AUTHOR_EMAIL", email}, {"GIT_AUTHOR_DATE", date}]
-
-      _incomplete ->
-        []
-    end
-  end
-
-  # A commit that would change nothing is left out.
-  defp new_commit(git, tree, parent, message, author \\ []) do
-    {:ok, same} = run(git, ["rev-parse", parent <> "^{tree}"])
-
-    if String.trim(same) == tree,
-      do: parent,
-      else: write_commit(git, tree, parent, message, author)
-  end
-
-  defp write_commit(git, tree, parent, message, author \\ []) do
+  @doc "Writes a commit and returns its ID. Nothing is pushed."
+  def write_commit(git, tree, parent, message, author \\ []) do
     file = Path.join(git.path, "message")
     File.write!(file, message)
     {:ok, commit} = run(git, ["commit-tree", tree, "-p", parent, "-F", file], author)
@@ -273,7 +179,8 @@ defmodule Runner.Git do
     end
   end
 
-  defp run(git, arguments, extra \\ [], settings \\ []) do
+  @doc "Runs Git in the clone, with none of the machine's or the repo's settings."
+  def run(%__MODULE__{} = git, arguments, extra \\ [], settings \\ []) do
     case execute(git, arguments, extra, settings) do
       {output, 0} ->
         {:ok, output}
@@ -283,7 +190,8 @@ defmodule Runner.Git do
     end
   end
 
-  defp execute(git, arguments, extra \\ [], settings \\ []) do
+  @doc "Like `run`, for a command whose exit status is an answer."
+  def execute(%__MODULE__{} = git, arguments, extra \\ [], settings \\ []) do
     settings = @settings ++ settings
 
     configuration =

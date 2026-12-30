@@ -71,7 +71,7 @@ defmodule Pumphouse.Changes.Gates do
     do: {:ok, reopen(gates, :build, :closed)}
 
   def next(%__MODULE__{} = gates, :major_finding),
-    do: {:ok, reopen(gates, :pull_request, :waiting)}
+    do: {:ok, reopen(gates, :pull_request, :closed)}
 
   # Only approved gates reopen, starting from the earliest one that the event affects.
   defp reopen(gates, first, first_state) do

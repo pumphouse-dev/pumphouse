@@ -1,7 +1,7 @@
 defmodule Runner.Main do
   @moduledoc "Does one run from start to finish, and then stops the pod."
   alias Protocol.Run
-  alias Runner.{Api, Gemini, Git, Google, Loop, Sandbox}
+  alias Runner.{Api, Gemini, Git, Google, Loop, Prompts, Rebase, Review, Sandbox}
 
   def run do
     api =
@@ -61,7 +61,7 @@ defmodule Runner.Main do
   defp work(%Run{stage: :rebase}, api, nil, nil, clone) do
     with :ok <- Api.event(api, :status, "Moving the branch onto the latest main."),
          {:ok, git} <- clone.() do
-      case Git.rebase(git) do
+      case Rebase.run(git) do
         {:ok, git, commit} -> push(api, git, commit)
         {:conflicts, _git} -> :conflicts
         {:error, reason} -> {:error, reason}
@@ -72,12 +72,21 @@ defmodule Runner.Main do
   # `main` can have moved again since the conflicts were found, so they are looked up again.
   defp work(%Run{stage: :conflicts} = run, api, %Sandbox{} = sandbox, %Gemini{} = gemini, clone) do
     with {:ok, git} <- clone.() do
-      case Git.rebase(git) do
+      case Rebase.run(git) do
         {:ok, git, commit} -> push(api, git, commit)
         {:conflicts, git} -> agent(run, api, sandbox, gemini, git)
         {:error, reason} -> {:error, reason}
       end
     end
+  end
+
+  defp work(%Run{stage: :review} = run, api, %Sandbox{} = sandbox, %Gemini{} = gemini, clone) do
+    with {:ok, git} <- clone.(),
+         {opening, files} = Review.inputs(git, run),
+         :ok <- Api.event(api, :status, "Copying the project into a new sandbox."),
+         :ok <- Sandbox.wait(sandbox, 300),
+         :ok <- Sandbox.load_read_only(sandbox, files),
+         do: loop(run, api, sandbox, gemini, git, opening)
   end
 
   defp work(%Run{} = run, api, %Sandbox{} = sandbox, %Gemini{} = gemini, clone) do
@@ -88,7 +97,11 @@ defmodule Runner.Main do
     with :ok <- Api.event(api, :status, "Copying the project into a new sandbox."),
          :ok <- Sandbox.wait(sandbox, 300),
          :ok <- Sandbox.load(sandbox, Git.archive(git), git.base),
-         do: Loop.run(%Loop{api: api, sandbox: sandbox, gemini: gemini, git: git, run: run})
+         do: loop(run, api, sandbox, gemini, git, Prompts.opening(run, git))
+  end
+
+  defp loop(run, api, sandbox, gemini, git, opening) do
+    Loop.run(%Loop{api: api, sandbox: sandbox, gemini: gemini, git: git, run: run}, opening)
   end
 
   defp push(_api, %Git{head: commit}, commit), do: {:finished, commit}
@@ -106,6 +119,9 @@ defmodule Runner.Main do
 
       :conflicts ->
         Api.finish(api, conflicts: true)
+
+      {:reviewed, findings} ->
+        Api.finish(api, findings: findings)
 
       # The app has already ended the run.
       {:error, :ended} ->

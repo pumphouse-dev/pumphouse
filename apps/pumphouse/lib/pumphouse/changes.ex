@@ -4,23 +4,14 @@ defmodule Pumphouse.Changes do
   import Pumphouse.Accounts.Actor, only: [is_developer: 1]
   alias Pumphouse.Accounts.{Actor, Person}
 
-  alias Pumphouse.Changes.{
-    Approval,
-    Branch,
-    Change,
-    ChangeFile,
-    Comment,
-    Gate,
-    Gates,
-    OpenPull,
-    Sync
-  }
-
-  alias Pumphouse.{Events, GitHub, History, Previews, Projects, Repo, Runs}
+  alias Pumphouse.Changes.{Approval, Branch, Change, ChangeFile, Checks, Comment, Gate, Gates}
+  alias Pumphouse.Changes.{OpenPull, Sync}
+  alias Pumphouse.{Events, GitHub, History, Previews, Projects, Repo, Reviews, Runs}
   alias Pumphouse.Projects.Project
   alias Pumphouse.Runs.Run
 
   @stages [:intent, :spec, :build]
+  @gates Gates.names()
   @max_text 20_000
 
   def list(%Project{id: id}) do
@@ -181,7 +172,9 @@ defmodule Pumphouse.Changes do
             {:error, "There is no run to continue."}
 
           true ->
-            {:started, run} = Runs.start(change, person)
+            # A review starts over, unless someone has asked for work that would make it useless.
+            review? = last.stage == :review and Runs.held_by(change) == nil
+            {:started, run} = Runs.start(change, person, review: review?)
 
             History.add(change.project_id, "Continued the run",
               change_id: change.id,
@@ -203,13 +196,32 @@ defmodule Pumphouse.Changes do
 
   @doc "Approves a gate for the commit that the person's page showed."
   def approve(%Actor{role: role, person: person}, %Change{} = change, gate, commit)
-      when is_developer(role) and gate in @stages and is_binary(commit) do
+      when is_developer(role) and gate in @gates and is_binary(commit) do
     with {:ok, behind?} <- Branch.behind?(change) do
       decide(change, commit, &approved(&1, person, gate, commit, behind?))
     end
   end
 
   def approve(%Actor{}, %Change{}, _gate, _commit), do: {:error, :forbidden}
+
+  # The checks have to finish again after a rebase, so the approval cannot wait for them.
+  defp approved(change, person, gate, commit, behind?) when gate in [:test, :pull_request] do
+    with {:ok, _gates} <- Gates.next(gates(change), {:approved, gate}),
+         [] <- Checks.missing(change) do
+      if behind? do
+        change |> set_rebase(:needed) |> Runs.start(person)
+        {:ok, :rechecking}
+      else
+        {:ok, _gates} = gate_event(change, {:approved, gate})
+        record(change, person, gate, :approved, commit, nil)
+        advance(change)
+        {:ok, :approved}
+      end
+    else
+      {:error, reason} -> {:error, reason}
+      _missing -> {:error, "The checks of the latest commit are not finished."}
+    end
+  end
 
   # The approval counts only if the rebase leaves the plan as the approver saw it.
   defp approved(change, person, :build, commit, true) do
@@ -249,29 +261,65 @@ defmodule Pumphouse.Changes do
     :ok
   end
 
-  # Runs calls this in the transaction that ends a rebase or a conflict fix.
-  @doc "Goes on with whatever the rebase was for."
-  def rebased(%Change{} = change, %Run{} = run, conflicts?) when is_boolean(conflicts?) do
-    person = run.person_id && Repo.get!(Person, run.person_id)
-
-    if conflicts? do
+  @doc """
+  Goes on with a change after one of its runs has ended. Runs calls this in the same transaction.
+  A run that did not finish leads to nothing by itself.
+  """
+  def run_ended(%Change{} = change, %Run{stage: stage, state: :finished} = run, result)
+      when stage in [:rebase, :conflicts] do
+    if result[:conflicts] do
       # Instructions that were sent earlier are not about the conflicts, so they wait.
-      change |> set_rebase(:conflicts) |> Runs.start(person, hold: true)
+      change |> set_rebase(:conflicts) |> Runs.start(person(run), hold: true)
     else
-      change = set_rebase(change, nil)
-      stage = next_stage(change)
-
-      cond do
-        count_approval(change, run) ->
-          Runs.start(change, person)
-
-        stage != :code and Map.fetch!(gates(change), stage) == :closed ->
-          Runs.start(change, person)
-
-        true ->
-          advance(change)
-      end
+      change |> set_rebase(nil) |> rebased(run)
     end
+
+    :ok
+  end
+
+  def run_ended(%Change{} = change, %Run{stage: :review, state: :finished} = run, result) do
+    findings = result[:findings]
+    :ok = Reviews.complete(run, findings)
+
+    if Enum.any?(findings, &(&1.severity == :major)),
+      do: {:ok, _gates} = gate_event(change, :major_finding)
+
+    advance(change)
+  end
+
+  def run_ended(%Change{} = change, %Run{stage: :code, state: :finished}, _result) do
+    if next_stage(change) == :code and Runs.held_by(change) == nil,
+      do: open_pull(change),
+      else: advance(change)
+  end
+
+  def run_ended(%Change{} = change, %Run{}, _result), do: advance(change)
+
+  defp person(%Run{person_id: nil}), do: nil
+  defp person(%Run{person_id: id}), do: Repo.get!(Person, id)
+
+  # Goes on with whatever the rebase was for.
+  defp rebased(change, run) do
+    stage = next_stage(change)
+
+    cond do
+      count_approval(change, run) ->
+        Runs.start(change, person(run))
+
+      stage != :code and Map.fetch!(gates(change), stage) == :closed ->
+        Runs.start(change, person(run))
+
+      stage == :code and Runs.held_by(change) == nil ->
+        open_pull(change)
+
+      true ->
+        advance(change)
+    end
+  end
+
+  defp open_pull(%Change{head_commit: commit} = change) when is_binary(commit) do
+    Oban.insert!(OpenPull.new(%{change_id: change.id}))
+    :ok
   end
 
   defp count_approval(change, %Run{approver_id: id, approved_commit: commit})
@@ -290,24 +338,51 @@ defmodule Pumphouse.Changes do
   Does what comes next for a change that no run is working on. It can be called at any time,
   and does nothing if the change waits for a person.
   """
-  def advance(%Change{} = change) do
-    cond do
-      author = Runs.held_by(change) ->
-        Runs.start(change, author)
+  def advance(%Change{id: id}) do
+    change = Repo.get!(Change, id)
 
-      next_stage(change) == :code and change.head_commit != nil ->
-        Oban.insert!(OpenPull.new(%{change_id: change.id}))
-
-      true ->
-        :ok
+    if change.state == :open and Runs.active(change) == nil do
+      offer(change)
+      if change.rebase == nil and settled?(change, Runs.latest(change)), do: next_step(change)
     end
 
     :ok
   end
 
+  # Nothing starts by itself after a run that did not finish, except the review of a newer commit.
+  defp settled?(_change, nil), do: true
+  defp settled?(_change, %Run{state: :finished}), do: true
+
+  defp settled?(change, %Run{stage: :review} = run),
+    do: Reviews.of_run(run).commit != change.head_commit
+
+  defp settled?(_change, %Run{}), do: false
+
+  defp next_step(change) do
+    cond do
+      author = Runs.held_by(change) ->
+        Runs.start(change, author)
+
+      next_stage(change) != :code or change.pull_state == :closed or change.head_commit == nil ->
+        :ok
+
+      change.pull_state == nil ->
+        open_pull(change)
+
+      Reviews.pending_fix(change) ->
+        Runs.start(change, nil)
+
+      Reviews.current(change) == nil ->
+        Runs.start(change, nil, review: true)
+
+      true ->
+        :ok
+    end
+  end
+
   @doc "Rejects a gate. The comment becomes the agent's next instruction."
   def reject(%Actor{role: role, person: person}, %Change{} = change, gate, commit, comment)
-      when is_developer(role) and gate in @stages and is_binary(commit) and is_binary(comment) do
+      when is_developer(role) and gate in @gates and is_binary(commit) and is_binary(comment) do
     with {:ok, comment} <- text(comment, "Say what should change.") do
       decide(change, commit, fn change ->
         with {:ok, _gates} <- gate_event(change, {:rejected, gate}) do
@@ -376,7 +451,8 @@ defmodule Pumphouse.Changes do
       comment: comment
     })
 
-    action = if decision == :approved, do: "Approved the #{gate}", else: "Rejected the #{gate}"
+    name = gate |> Atom.to_string() |> String.replace("_", " ")
+    action = if decision == :approved, do: "Approved the #{name}", else: "Rejected the #{name}"
 
     History.add(change.project_id, action,
       change_id: change.id,
@@ -405,18 +481,19 @@ defmodule Pumphouse.Changes do
     end
   end
 
-  @doc """
-  Asks people to decide on the current stage if its file exists. This happens when a run ends, or
-  when a file arrives after its run ended.
-  """
-  def offer(%Change{} = change) do
-    stage = next_stage(change)
+  # Asks people to decide on the current gate if its work is done, and no longer if it is not.
+  defp offer(change) do
+    gate = Gates.current(gates(change))
 
-    if stage != :code and Change.stage_text(change, stage) do
-      {:ok, _gates} = gate_event(change, {:ready, stage})
-    end
+    event =
+      cond do
+        gate == nil -> nil
+        gate in @stages -> if Change.stage_text(change, gate), do: {:ready, gate}
+        Checks.missing(change) == [] -> {:ready, gate}
+        true -> {:started, gate}
+      end
 
-    :ok
+    if event, do: {:ok, _gates} = gate_event(change, event)
   end
 
   @doc "The stage that the next run works on. Code comes after the Build gate."
@@ -452,7 +529,9 @@ defmodule Pumphouse.Changes do
           if state == :open, do: "Opened the pull request", else: "The pull request was closed"
 
         History.add(change.project_id, action, change_id: change.id, commit: before.head_commit)
-        {:ok, Previews.refresh(Repo.get!(Change, change.id))}
+        change = Repo.get!(Change, change.id)
+        Previews.refresh(change)
+        {:ok, advance(change)}
       end)
 
       Events.change_changed(change.project_id, change.id)

@@ -19,6 +19,8 @@ defmodule Pumphouse.Runs.Run do
     # A Build approval counts only once the rebase shows that main left the change's files alone.
     belongs_to :approver, Pumphouse.Accounts.Person
     field :approved_commit, :string
+    # The review whose findings this run has to fix.
+    belongs_to :fixes_review, Pumphouse.Reviews.Review
     timestamps()
   end
 

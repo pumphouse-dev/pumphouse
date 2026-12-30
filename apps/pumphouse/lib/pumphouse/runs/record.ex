@@ -1,17 +1,21 @@
 defmodule Pumphouse.Runs.Record do
   @moduledoc "A change's recorded history as text, which lets a new run continue where earlier runs stopped."
   import Ecto.Query
-  alias Pumphouse.Changes.Approval
-  alias Pumphouse.Repo
+  alias Pumphouse.Changes.{Approval, Change}
+  alias Pumphouse.{Repo, Reviews}
+  alias Pumphouse.Reviews.Review
   alias Pumphouse.Runs.{Instruction, Run, RunEvent}
 
   @max_bytes 200_000
   @max_event 4_000
 
   def text(%Run{id: id, change_id: change_id}) do
+    # Of a review, only its findings count. How it reached them is of no use to other runs.
     runs =
       Repo.all(
-        from r in Run, where: r.change_id == ^change_id and r.id < ^id, select: {r.id, r.stage}
+        from r in Run,
+          where: r.change_id == ^change_id and r.id < ^id and r.stage != :review,
+          select: {r.id, r.stage}
       )
 
     ids = Enum.map(runs, &elem(&1, 0))
@@ -39,7 +43,15 @@ defmodule Pumphouse.Runs.Record do
          "[#{stages[e.run_id]} run, #{e.kind}] #{String.slice(e.text, 0, @max_event)}"}
       end
 
-    (instructions ++ approvals ++ events)
+    findings =
+      for %Review{completed_at: %DateTime{} = at} = review <-
+            Reviews.list(%Change{id: change_id}),
+          finding <- review.findings do
+        {at,
+         "[review of #{review.commit}] #{finding.severity}, #{finding.path}: #{finding.summary} #{finding.detail}"}
+      end
+
+    (instructions ++ approvals ++ events ++ findings)
     |> Enum.sort_by(&elem(&1, 0), {:desc, DateTime})
     |> Enum.map(&elem(&1, 1))
     |> newest(@max_bytes, [])

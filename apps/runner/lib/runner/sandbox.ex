@@ -91,6 +91,19 @@ defmodule Runner.Sandbox do
     with :ok <- write(sandbox, tar, archive), do: expect(sandbox, script)
   end
 
+  @doc "Copies the project into the sandbox for an agent that only reads it."
+  def load_read_only(%__MODULE__{} = sandbox, archive) when is_binary(archive) do
+    tar = sandbox.root <> "/project.tar"
+    repo = repo(sandbox)
+
+    with :ok <- write(sandbox, tar, archive),
+         do:
+           expect(
+             sandbox,
+             "set -e\nmkdir -p #{repo}\ntar -xf #{tar} -C #{repo}\nchmod -R a-w #{repo}"
+           )
+  end
+
   @doc "Exports the agent's work as a patch, along with the commit that the sandbox says it started from."
   def export(%__MODULE__{} = sandbox) do
     patch = sandbox.root <> "/.patch"

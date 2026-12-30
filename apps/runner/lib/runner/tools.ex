@@ -1,9 +1,10 @@
 defmodule Runner.Tools do
   @moduledoc "The only tools that an agent has. They act on the sandbox, and none of them can approve anything."
-  alias Protocol.Run
+  alias Protocol.{Codec, Finding, Run}
   alias Runner.{Api, Contract, Loop, Sandbox}
 
   @command_seconds 600
+  @max_findings 100
 
   # An agent that cannot settle a conflict says so, and a person takes over.
   def definitions(%Run{stage: :conflicts}) do
@@ -23,9 +24,12 @@ defmodule Runner.Tools do
     ]
   end
 
-  def definitions(%Run{stage: stage}) do
+  def definitions(%Run{stage: :review}), do: [command(), report_findings()]
+
+  # The fix pass pushes once, so that it leads to one review.
+  def definitions(%Run{stage: stage, findings: findings}) do
     [command(), write_file(), finish(stage)] ++
-      if(stage == :code,
+      if(stage == :code and findings == [],
         do: [
           tool(
             "push_work",
@@ -51,6 +55,43 @@ defmodule Runner.Tools do
       "Writes a whole file in the project's folder, and replaces the file if it exists.",
       %{path: "The path from the project's folder", content: "The file's text"}
     )
+  end
+
+  @doc "The tool that ends a run of this kind."
+  def last(%Run{stage: :review}), do: "report_findings"
+  def last(%Run{}), do: "finish"
+
+  defp report_findings do
+    text = &%{type: "string", description: &1}
+
+    finding = %{
+      type: "object",
+      properties: %{
+        severity: %{type: "string", enum: ["major", "moderate", "minor"]},
+        path: text.("The file, as a path from the project's folder"),
+        line: %{type: "integer", description: "The line, if the finding belongs to one"},
+        summary: text.("The problem in one sentence of at most 500 characters"),
+        detail: text.("What goes wrong and when, and what would fix it")
+      },
+      required: ["severity", "path", "summary", "detail"]
+    }
+
+    %{
+      type: "function",
+      name: "report_findings",
+      description: "Ends your review and hands over its findings.",
+      parameters: %{
+        type: "object",
+        properties: %{
+          findings: %{
+            type: "array",
+            items: finding,
+            description: "Every finding, or an empty list if there are none"
+          }
+        },
+        required: ["findings"]
+      }
+    }
   end
 
   defp finish(:code) do
@@ -92,18 +133,45 @@ defmodule Runner.Tools do
     end
   end
 
-  def call(%Loop{} = loop, %{
+  def call(%Loop{run: %Run{stage: :review}} = loop, %{
+        name: "report_findings",
+        arguments: %{"findings" => findings}
+      })
+      when is_list(findings) do
+    findings
+    |> Enum.reduce_while([], fn finding, valid ->
+      case Codec.decode(Finding, finding) do
+        {:ok, finding} -> {:cont, [finding | valid]}
+        {:error, reason} -> {:halt, reason}
+      end
+    end)
+    |> case do
+      reason when is_binary(reason) ->
+        {:ok, loop, "The review was not accepted. In a finding, #{reason}."}
+
+      valid when length(valid) > @max_findings ->
+        {:ok, loop, "The review was not accepted. Report at most #{@max_findings} findings."}
+
+      valid ->
+        {:reviewed, Enum.reverse(valid)}
+    end
+  end
+
+  def call(%Loop{run: %Run{stage: stage}} = loop, %{
         name: "write_file",
         arguments: %{"path" => path, "content" => content}
       })
-      when is_binary(path) and is_binary(content) do
+      when stage != :review and is_binary(path) and is_binary(content) do
     with :ok <- Api.event(loop.api, :command, "Write #{path}"),
          :ok <- Sandbox.write(loop.sandbox, Path.join(Sandbox.repo(loop.sandbox), path), content) do
       {:ok, loop, "Wrote #{byte_size(content)} bytes."}
     end
   end
 
-  def call(%Loop{run: %Run{stage: :code}} = loop, %{name: "push_work", arguments: arguments}) do
+  def call(%Loop{run: %Run{stage: :code, findings: []}} = loop, %{
+        name: "push_work",
+        arguments: arguments
+      }) do
     case Loop.push(loop, message(loop, arguments)) do
       {:ok, loop, commit} -> with :ok <- Api.pushed(loop.api, commit), do: {:ok, loop, "Pushed."}
       :unchanged -> {:ok, loop, "There was nothing new to push."}
@@ -112,7 +180,8 @@ defmodule Runner.Tools do
     end
   end
 
-  def call(%Loop{} = loop, %{name: "finish", arguments: arguments}) do
+  def call(%Loop{run: %Run{stage: stage}} = loop, %{name: "finish", arguments: arguments})
+      when stage != :review do
     with :ok <- check(loop) do
       case Loop.push(loop, message(loop, arguments)) do
         {:ok, loop, commit} ->

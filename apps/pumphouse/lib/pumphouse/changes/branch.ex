@@ -8,6 +8,7 @@ defmodule Pumphouse.Changes.Branch do
   alias Pumphouse.{Changes, Events, GitHub, History, Previews, Projects, Repo, Runs}
   alias Pumphouse.Changes.{Change, ChangeFile, Plan}
   alias Pumphouse.Projects.Project
+  alias Pumphouse.Runs.Run
 
   @stages [:intent, :spec, :build]
 
@@ -128,7 +129,6 @@ defmodule Pumphouse.Changes.Branch do
             close_waiting(change, events)
             if events != [{:rebased, :untouched}], do: Runs.drop_approval(change)
             change = Repo.get!(Change, change.id)
-            unless Runs.active(change), do: Changes.offer(change)
 
             History.add(change.project_id, moved_how(events),
               change_id: change.id,
@@ -136,6 +136,8 @@ defmodule Pumphouse.Changes.Branch do
             )
 
             Previews.refresh(change)
+            restart_review(change)
+            Changes.advance(change)
             {:ok, change}
 
           {0, _} ->
@@ -145,6 +147,13 @@ defmodule Pumphouse.Changes.Branch do
 
     Events.change_changed(change.project_id, change.id)
     result
+  end
+
+  # The result of a review that is still going would not count for the new commit.
+  defp restart_review(change) do
+    with %Run{stage: :review} = run <- Runs.active(change),
+         do:
+           Runs.finish(run, :stopped, "The branch moved, so its new commit needs another review.")
   end
 
   # A gate that waits for a decision on the old commit closes until its work is done again.

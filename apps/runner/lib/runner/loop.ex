@@ -8,10 +8,9 @@ defmodule Runner.Loop do
 
   @max_turns 300
 
-  @doc "Returns `{:finished, commit}` or an error that says how the run ended."
-  def run(%__MODULE__{run: run} = loop) do
-    opening = Gemini.user(Prompts.opening(run, loop.git))
-    turn(%{loop | history: [opening], seen: last_id(run.instructions)})
+  @doc "Returns `{:finished, commit}`, `{:reviewed, findings}`, or an error that says how the run ended."
+  def run(%__MODULE__{run: run} = loop, opening) when is_binary(opening) do
+    turn(%{loop | history: [Gemini.user(opening)], seen: last_id(run.instructions)})
   end
 
   defp turn(%__MODULE__{turns: @max_turns}),
@@ -34,6 +33,9 @@ defmodule Runner.Loop do
       act(%{loop | history: loop.history ++ steps, turns: loop.turns + 1}, Gemini.calls(steps))
     end
   end
+
+  # Nobody can influence a review.
+  defp hear(%__MODULE__{run: %Run{stage: :review}} = loop), do: loop
 
   # Instructions that arrived since the last call join the conversation in the order the app received them.
   defp hear(loop) do
@@ -60,7 +62,11 @@ defmodule Runner.Loop do
       | idle: loop.idle + 1,
         history:
           loop.history ++
-            [Gemini.user("If your work is done, call `finish`. Otherwise, continue.")]
+            [
+              Gemini.user(
+                "If your work is done, call `#{Tools.last(loop.run)}`. Otherwise, continue."
+              )
+            ]
     })
   end
 

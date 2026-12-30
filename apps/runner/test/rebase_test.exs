@@ -99,7 +99,7 @@ defmodule Runner.RebaseTest do
     {:ok, git} =
       Runner.Git.clone(world.root <> "/clone.git", world.remote, world.run, fn -> {:ok, "t"} end)
 
-    {:ok, git, commit} = Runner.Git.rebase(git)
+    {:ok, git, commit} = Runner.Rebase.run(git)
     theirs = commit(world, @branch, %{"c" => "1\n"}, "Theirs")
     assert {:error, {:interrupted, "GitHub refused the push" <> _}} = Runner.Git.push(git, commit)
     assert head(world) == theirs

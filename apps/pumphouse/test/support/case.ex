@@ -182,6 +182,68 @@ defmodule Pumphouse.Case do
     reload(change)
   end
 
+  @doc "A change whose code is written and whose pull request is open, so its review is queued."
+  def change_with_pull(project, files \\ %{"app.py" => "mine"}) do
+    change = project |> change_at(:code) |> agent_finishes(files)
+    run_jobs()
+    reload(change)
+  end
+
+  @doc "Reports that CI passed for a change's latest commit, and that its preview is healthy."
+  def ci_passes(change) do
+    change = reload(change)
+    digest = "sha256:" <> Base.encode16(:crypto.hash(:sha256, change.head_commit), case: :lower)
+
+    :ok =
+      Pumphouse.CI.record(
+        change.project,
+        change,
+        %Protocol.CiResult{
+          commit: change.head_commit,
+          check: :success,
+          image: :success,
+          publish: :success,
+          digest: digest
+        },
+        77
+      )
+
+    report(
+      previews: [
+        %{
+          project: change.project.name,
+          change: Pumphouse.Changes.Change.label(change),
+          digest: digest,
+          state: "healthy"
+        }
+      ]
+    )
+
+    reload(change)
+  end
+
+  @doc "Completes the change's active review. Each finding is a severity, or a severity and a path."
+  def review_finishes(change, findings \\ []) do
+    {run, _token} = start_run(change)
+    :review = run.stage
+
+    findings =
+      for finding <- findings do
+        {severity, path} = if is_atom(finding), do: {finding, "app.py"}, else: finding
+
+        %Protocol.Finding{
+          severity: severity,
+          path: path,
+          line: 1,
+          summary: "A #{severity} problem",
+          detail: "What goes wrong"
+        }
+      end
+
+    :ok = run_ends(run, findings: findings)
+    reload(change)
+  end
+
   @doc "Someone else's work lands on main."
   def main_moves(change, files \\ %{"other.py" => "new"}),
     do: GitHub.Fake.push(repo_id(change), "main", files)

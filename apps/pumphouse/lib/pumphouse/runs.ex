@@ -4,8 +4,9 @@ defmodule Pumphouse.Runs do
   import Pumphouse.Accounts.Actor, only: [is_developer: 1]
   alias Pumphouse.Accounts.{Actor, Person}
   alias Pumphouse.Changes.{Branch, Change}
-  alias Pumphouse.{Changes, Config, Events, History, Projects, Repo, Secret}
+  alias Pumphouse.{Changes, Config, Events, History, Projects, Repo, Reviews, Secret}
   alias Pumphouse.Projects.{Limits, Project}
+  alias Pumphouse.Reviews.Finding
   alias Pumphouse.Runs.{Instruction, ModelCost, Record, Run, RunEvent, RunToken}
 
   @token_minutes 60
@@ -52,7 +53,7 @@ defmodule Pumphouse.Runs do
   def add_instruction(%Change{} = change, %Person{id: person_id}, text) when is_binary(text) do
     run =
       case active(change) do
-        %Run{stage: :rebase} -> nil
+        %Run{stage: stage} when stage in [:rebase, :review] -> nil
         run -> run
       end
 
@@ -80,15 +81,19 @@ defmodule Pumphouse.Runs do
 
   @doc """
   Queues the run that the change needs next, unless one is already active. Without a person,
-  the run counts as started by Pumphouse. `hold` leaves held instructions for a later run, and
-  `approved_commit` makes the person's Build approval depend on the rebase.
+  the run counts as started by Pumphouse. Options:
+
+  - `review` starts a review where code would come next.
+  - `hold` leaves held instructions for a later run.
+  - `approved_commit` makes the person's Build approval depend on the rebase.
   """
   def start(%Change{} = change, person, options \\ []) do
     person_id = person && person.id
 
     case active(change) do
       nil ->
-        stage = next_kind(change)
+        stage = next_kind(change, options[:review] == true)
+        fixes = if stage == :code, do: Reviews.pending_fix(change)
         approved_commit = options[:approved_commit]
 
         run =
@@ -99,14 +104,17 @@ defmodule Pumphouse.Runs do
             stage: stage,
             state: :queued,
             approver_id: approved_commit && person_id,
-            approved_commit: approved_commit
+            approved_commit: approved_commit,
+            fixes_review_id: fixes && fixes.id
           })
 
-        unless stage == :rebase or options[:hold],
+        if stage == :review, do: Reviews.begin(run, change.head_commit)
+
+        unless stage in [:rebase, :review] or options[:hold],
           do: Repo.update_all(held(change.id), set: [run_id: run.id])
 
-        if stage in [:intent, :spec, :build],
-          do: {:ok, _gates} = Changes.gate_event(change, {:started, stage})
+        for gate <- gates_of(stage),
+            do: {:ok, _gates} = Changes.gate_event(change, {:started, gate})
 
         {:started, run}
 
@@ -116,9 +124,21 @@ defmodule Pumphouse.Runs do
   end
 
   # No other work starts until the branch is where it has to be.
-  defp next_kind(%Change{rebase: :needed}), do: :rebase
-  defp next_kind(%Change{rebase: :conflicts}), do: :conflicts
-  defp next_kind(%Change{rebase: nil} = change), do: Changes.next_stage(change)
+  defp next_kind(%Change{rebase: :needed}, _review?), do: :rebase
+  defp next_kind(%Change{rebase: :conflicts}, _review?), do: :conflicts
+
+  defp next_kind(%Change{rebase: nil} = change, review?) do
+    case Changes.next_stage(change) do
+      :code -> if review?, do: :review, else: :code
+      stage -> stage
+    end
+  end
+
+  # These gates cannot be decided while the run changes what they are about.
+  defp gates_of(stage) when stage in [:intent, :spec, :build], do: [stage]
+
+  defp gates_of(stage) when stage in [:code, :rebase, :conflicts, :review],
+    do: [:test, :pull_request]
 
   @doc "Forgets the approval that a rebase would have counted, because the plan has to be looked at again."
   def drop_approval(%Change{id: id}) do
@@ -182,14 +202,7 @@ defmodule Pumphouse.Runs do
       set: [run_id: nil]
     )
 
-    change = Repo.get!(Change, run.change_id)
-
-    if state == :finished and run.stage in Run.unlimited() do
-      Changes.rebased(change, run, options[:conflicts] == true)
-    else
-      Changes.offer(change)
-      if state == :finished, do: Changes.advance(change)
-    end
+    Changes.run_ended(Repo.get!(Change, run.change_id), Repo.get!(Run, run.id), options)
   end
 
   # The scheduler calls these.
@@ -328,6 +341,8 @@ defmodule Pumphouse.Runs do
   def describe(%Run{} = run, include_history?) when is_boolean(include_history?) do
     run = touch(run)
     project = Repo.get!(Project, run.project_id)
+    # A reviewing agent gets no more than the commit to look at.
+    review? = run.stage == :review
     instructions = instructions(run)
     ids = for %Instruction{delivered_at: nil, id: id} <- instructions, do: id
 
@@ -339,7 +354,7 @@ defmodule Pumphouse.Runs do
       Events.run_events(run.id, [])
     end
 
-    with {:ok, base} <- base(project, run.change) do
+    with {:ok, base} <- base(project, run) do
       {:ok,
        %Protocol.Run{
          id: run.id,
@@ -352,23 +367,33 @@ defmodule Pumphouse.Runs do
          branch: Change.branch(run.change),
          base: base,
          model: Config.get().model,
-         title: run.change.title,
+         title: if(review?, do: "", else: run.change.title),
          instructions:
            Enum.map(
              instructions,
              &%Protocol.Instruction{id: &1.id, author: &1.person.username, text: &1.text}
            ),
-         history: if(include_history?, do: Record.text(run)),
-         findings: []
+         history: if(include_history? and not review?, do: Record.text(run)),
+         findings: Enum.map(Reviews.to_fix(run), &finding/1)
        }}
     end
   end
 
-  # A change's branch starts from the latest main when its first run begins.
-  defp base(_project, %Change{head_commit: commit}) when is_binary(commit), do: {:ok, commit}
-  defp base(_project, %Change{base_commit: commit}) when is_binary(commit), do: {:ok, commit}
+  defp finding(%Finding{} = finding) do
+    fields = Map.take(finding, [:severity, :path, :line, :summary, :detail])
+    struct!(Protocol.Finding, fields)
+  end
 
-  defp base(project, %Change{id: id}) do
+  # A change's branch starts from the latest main when its first run begins.
+  defp base(_project, %Run{stage: :review} = run), do: {:ok, Reviews.of_run(run).commit}
+
+  defp base(_project, %Run{change: %Change{head_commit: commit}}) when is_binary(commit),
+    do: {:ok, commit}
+
+  defp base(_project, %Run{change: %Change{base_commit: commit}}) when is_binary(commit),
+    do: {:ok, commit}
+
+  defp base(project, %Run{change: %Change{id: id}}) do
     case Pumphouse.GitHub.branch_head(Projects.repo(project), "main") do
       {:ok, commit} when is_binary(commit) ->
         Repo.update_all(from(c in Change, where: c.id == ^id), set: [base_commit: commit])
@@ -400,8 +425,14 @@ defmodule Pumphouse.Runs do
 
     with :ok <- if(update.pushed, do: pushed(run, update.pushed, @push_tries), else: :ok) do
       cond do
+        run.stage == :review and update.state == :finished and update.findings == nil ->
+          finish(run, :failed, "The review ended without a result.")
+
         update.state != :running ->
-          finish(run, update.state, update.error, conflicts: update.conflicts)
+          finish(run, update.state, update.error,
+            conflicts: update.conflicts,
+            findings: update.findings
+          )
 
         # A push can reopen an earlier gate, and then this run has nothing more that it may do.
         run.stage in [:intent, :spec, :build, :code] and

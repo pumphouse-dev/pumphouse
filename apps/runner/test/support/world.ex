@@ -104,7 +104,12 @@ defmodule Runner.World do
       )
 
     File.mkdir_p!(root <> "/sandbox")
-    on_exit(fn -> File.rm_rf!(root) end)
+
+    on_exit(fn ->
+      # A review leaves files that cannot be deleted as they are.
+      System.cmd("chmod", ["-R", "u+w", root])
+      File.rm_rf!(root)
+    end)
 
     files =
       Map.merge(
