@@ -17,6 +17,7 @@ defmodule Pumphouse.Changes.Change do
     # The branch has to be moved onto the latest main before any other run starts.
     field :rebase, Ecto.Enum, values: [:needed, :conflicts]
     field :merge_error, :string
+    field :close_error, :string
     # GitHub writes new commits when it merges, so this differs from the approved commit.
     field :merged_commit, :string
     belongs_to :project, Pumphouse.Projects.Project

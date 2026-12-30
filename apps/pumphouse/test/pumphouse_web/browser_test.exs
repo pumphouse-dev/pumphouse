@@ -91,6 +91,34 @@ defmodule PumphouseWeb.BrowserTest do
     run_script("hostile.mjs", input)
   end
 
+  test "nothing that a review or a failed check reports can run or hide" do
+    change = change_with_pull(project(), %{"#{@image}/package.json" => "{}"})
+    Fake.set_log("\e[31mfailed\e[0m #{@script} \u202E done")
+
+    finding = %Protocol.Finding{
+      severity: :major,
+      path: "a#{@image}",
+      line: 3,
+      summary: "Broken #{@script}",
+      detail: "Look here \u200B\n#{@image}\n[link](javascript:alert(1))"
+    }
+
+    {run, _token} = start_run(change)
+    :ok = run_ends(run, findings: [finding])
+    ci_fails(change)
+    run_jobs()
+    [review] = Pumphouse.Reviews.list(change)
+    hostile = ["<script>window.pwned", "U+200B", "onerror=", "javascript:alert"]
+
+    paths = [
+      %{path: "/projects/shop/changes/0001", visible: hostile},
+      %{path: "/projects/shop/changes/0001/reviews/#{review.id}", visible: hostile}
+    ]
+
+    input = JSON.encode!(%{paths: paths, framed: "/session", secret: "worker-secret", app: 4102})
+    run_script("hostile.mjs", input)
+  end
+
   test "controls wait for the page to connect, and a sent instruction leaves the box" do
     agent_finishes(change(project()), %{"changes/0001/intent.md" => "# Intent"})
 

@@ -112,7 +112,7 @@ apps/protocol/lib/protocol/       Structs and validation for machine endpoints
 apps/pumphouse/lib/pumphouse/     The app's business logic
   accounts/                       People, invitations, sessions, GitHub sign-in, Turnstile
   projects/                       Creation, limits, deletion
-  changes/                        Changes, gates.ex, branch.ex, checks.ex, failure.ex, merge.ex, aids.ex, approvals, comments, collisions, closing
+  changes/                        Changes, gates.ex, branch.ex, checks.ex, failure.ex, merge.ex, close.ex, aids.ex, approvals, comments, collisions
   runs/                           Scheduler, instructions, tokens, budgets, interruptions
   reviews/                        Fresh review, findings, automatic fix pass
   ci/                             GitHub identity tokens, results, failed checks

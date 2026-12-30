@@ -51,25 +51,44 @@ defmodule Pumphouse.Previews do
     :ok
   end
 
-  @doc "An image that is published after its pull request closed also has to be deleted."
-  def published_late(%Change{pull_state: :closed} = change) do
+  @doc "An image that is published after its pull request or its change closed also has to be deleted."
+  def published_late(%Change{state: state, pull_state: pull_state} = change)
+      when pull_state == :closed or state in [:closing, :closed] do
     case Repo.get_by(Environment, change_id: change.id) do
-      nil ->
-        Repo.insert!(%Environment{
-          project_id: change.project_id,
-          change_id: change.id,
-          kind: :preview,
-          state: :removing
-        })
-
-      %Environment{} = preview ->
-        remove(preview)
+      nil -> remove_images(change)
+      %Environment{} = preview -> remove(preview)
     end
-
-    :ok
   end
 
   def published_late(%Change{}), do: :ok
+
+  @doc "Has the controller remove whatever a change has in the cluster and the registry, and says how far it is."
+  def withdraw(%Change{} = change) do
+    case Repo.get_by(Environment, change_id: change.id) do
+      %Environment{state: state} when state in [:removing, :removed] ->
+        state
+
+      nil ->
+        remove_images(change)
+        :removing
+
+      %Environment{} = preview ->
+        remove(preview)
+        :removing
+    end
+  end
+
+  # CI also publishes images for a change that never had a preview.
+  defp remove_images(change) do
+    Repo.insert!(%Environment{
+      project_id: change.project_id,
+      change_id: change.id,
+      kind: :preview,
+      state: :removing
+    })
+
+    :ok
+  end
 
   defp remove(preview), do: save(preview, state: :removing, error: nil)
 

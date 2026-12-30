@@ -426,6 +426,14 @@ defmodule Pumphouse.GitHub.Client do
   end
 
   @impl true
+  def close_pull(repo, number) do
+    case call(:patch, path(repo) <> "/pulls/#{number}", :installation, json: %{state: "closed"}) do
+      {:ok, 200, _} -> :ok
+      other -> failure(other)
+    end
+  end
+
+  @impl true
   def merge_commit(repo, number) do
     case call(:get, path(repo) <> "/pulls/#{number}", :installation) do
       {:ok, 200, %{"merged" => true, "merge_commit_sha" => commit}} -> {:ok, commit}

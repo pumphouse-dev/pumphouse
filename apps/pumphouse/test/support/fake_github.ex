@@ -16,6 +16,7 @@ defmodule Pumphouse.GitHub.Fake do
       users: %{"dev" => 2},
       too_many: false,
       log: "",
+      before: %{},
       ready: %{}
     }
 
@@ -27,6 +28,10 @@ defmodule Pumphouse.GitHub.Fake do
 
   @doc "Makes the next reads of a branch answer with an old commit, as GitHub can right after a push."
   def answer_late(commit, times), do: Agent.update(__MODULE__, &%{&1 | stale: {times, commit}})
+
+  @doc "Does something else once, right before the next call to a function."
+  def before(function, action),
+    do: Agent.update(__MODULE__, &put_in(&1.before[function], action))
 
   @doc "Sets the output of the jobs that failed."
   def set_log(text), do: Agent.update(__MODULE__, &%{&1 | log: text})
@@ -98,6 +103,9 @@ defmodule Pumphouse.GitHub.Fake do
   defp sha, do: 20 |> :crypto.strong_rand_bytes() |> Base.encode16(case: :lower)
 
   defp call(function, arguments, action) do
+    first = Agent.get_and_update(__MODULE__, &pop_in(&1.before[function]))
+    if first, do: first.()
+
     Agent.get_and_update(__MODULE__, fn state ->
       state = %{state | calls: [{function, arguments} | state.calls]}
 
@@ -236,6 +244,14 @@ defmodule Pumphouse.GitHub.Fake do
   @impl true
   def find_pull(%{id: id}, branch),
     do: call(:find_pull, [id, branch], &{{:ok, &1.repos[id].pulls[branch]}, &1})
+
+  @impl true
+  def close_pull(%{id: id}, number) do
+    call(:close_pull, [id, number], fn state ->
+      {branch, pull} = pull(state, id, number)
+      {:ok, put_in(state.repos[id].pulls[branch], %{pull | state: :closed})}
+    end)
+  end
 
   @impl true
   def merge_commit(%{id: id}, number) do

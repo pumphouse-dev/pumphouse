@@ -46,6 +46,9 @@ defmodule PumphouseWeb.ChangeLive do
   def handle_event("send_failure", %{"commit" => commit}, socket) when is_binary(commit),
     do: act(socket, &Changes.send_failure(&1, &2, commit))
 
+  def handle_event("close", params, socket),
+    do: act(socket, &Changes.close(&1, &2, to_string(params["confirm"])))
+
   def handle_event("rerun", _params, socket), do: act(socket, &CI.rerun/2)
 
   def handle_event("stop", _params, socket) do
@@ -69,9 +72,12 @@ defmodule PumphouseWeb.ChangeLive do
         <h1><code>{Change.label(@change)}</code> <.untrusted text={@change.title} /></h1>
       </div>
       <.gates change={@change} />
-      <.merge_state change={@change} />
+      <.change_state change={@change} />
       <p :if={@gate not in [nil, :pull_request]} class="next">
         <.link class="button primary" navigate={gate_path(@change, @gate)}>{review_label(@gate)}</.link>
+      </p>
+      <p :if={@gate == :pull_request} class="next">
+        <a class="button primary" href="#pull-request">{review_label(@gate)}</a>
       </p>
       <.collisions collisions={@collisions} project={@project} />
       <section class="panel" aria-label="Agent">
@@ -83,7 +89,7 @@ defmodule PumphouseWeb.ChangeLive do
           label="Tell the agent something"
           button="Send"
         />
-        <.public_notice :if={@can_act} />
+        <.public_notice :if={@can_act and @change.state == :open} />
       </section>
       <section :if={@change.pull_number || @ci || @change.preview}>
         <h2>Checks and preview</h2>
@@ -95,7 +101,7 @@ defmodule PumphouseWeb.ChangeLive do
               rel="noopener noreferrer"
               target="_blank"
             >Pull request {@change.pull_number}</a>
-            <span class="muted">{if @change.pull_state == :open, do: "Open", else: "Closed"}</span>
+            <span class="muted">{pull_name(@change)}</span>
           </li>
           <li :if={@ci}>
             <a
@@ -143,9 +149,26 @@ defmodule PumphouseWeb.ChangeLive do
           Comments ({length(@comments)})
         </.link>
       </nav>
+      <details :if={@can_act and @change.state == :open} class="closing">
+        <summary>Close this change</summary>
+        <form id="close" phx-submit="close" class="write">
+          <p>
+            This stops the agent, closes the pull request, and removes the preview. A closed change cannot be reopened, but everyone can still read it.
+          </p>
+          <label class="check">
+            <input type="checkbox" name="confirm" value={Change.label(@change)} required />
+            Close {Change.label(@change)} without merging it
+          </label>
+          <button class="button destructive" type="submit" phx-disable-with="Closing">Close the change</button>
+        </form>
+      </details>
     </.page>
     """
   end
+
+  defp pull_name(%Change{state: :merged}), do: "Merged"
+  defp pull_name(%Change{pull_state: :open}), do: "Open"
+  defp pull_name(%Change{pull_state: :closed}), do: "Closed"
 
   attr :run, :any, required: true
   attr :change, :map, required: true
@@ -232,11 +255,11 @@ defmodule PumphouseWeb.StageLive do
         At commit <code>{String.slice(@change.head_commit, 0, 7)}</code>
       </p>
       <.decide
-        :if={@can_act and @gate == :waiting and not @running}
+        :if={@can_act and @change.state == :open and @gate == :waiting and not @running}
         commit={@change.head_commit}
         label={approve_label(@stage)}
       />
-      <p :if={@gate == :waiting and @running} class="muted">
+      <p :if={@change.state == :open and @gate == :waiting and @running} class="muted">
         The agent is working on this change. You can decide once it finishes.
       </p>
     </.page>
@@ -414,7 +437,6 @@ defmodule PumphouseWeb.PreviewLive do
         commit={@change.head_commit}
         label="Accept the preview"
       />
-      <.public_notice :if={@change.preview} />
     </.page>
     """
   end

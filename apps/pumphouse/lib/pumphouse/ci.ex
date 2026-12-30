@@ -108,7 +108,7 @@ defmodule Pumphouse.CI do
       )
 
     if change do
-      if fields[:state] in [:failed, :unreported] do
+      if change.state == :open and fields[:state] in [:failed, :unreported] do
         History.add(project_id, "CI failed", change_id: change.id, commit: commit)
         Oban.insert!(ReadLog.new(%{result_id: result.id}))
       end

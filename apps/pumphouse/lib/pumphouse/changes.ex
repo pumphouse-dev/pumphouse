@@ -16,7 +16,7 @@ defmodule Pumphouse.Changes do
     Gates
   }
 
-  alias Pumphouse.Changes.{Merge, OpenPull, Sync}
+  alias Pumphouse.Changes.{Close, Merge, OpenPull, Sync}
   alias Pumphouse.{Events, GitHub, History, Previews, Projects, Repo, Reviews, Runs}
   alias Pumphouse.Projects.Project
   alias Pumphouse.Runs.Run
@@ -206,6 +206,32 @@ defmodule Pumphouse.Changes do
   end
 
   def send_failure(%Actor{}, %Change{}, _commit), do: {:error, :forbidden}
+
+  @doc "Closes a change for good. The person confirms it by naming the change."
+  def close(%Actor{role: role, person: person}, %Change{} = change, confirmation)
+      when is_developer(role) and is_binary(confirmation) do
+    if confirmation == Change.label(change) do
+      while_open(change, fn change ->
+        # With this set, the end of the run leads to nothing else.
+        Repo.update_all(from(c in Change, where: c.id == ^change.id), set: [state: :closing])
+        Runs.end_all(from(r in Run, where: r.change_id == ^change.id), :stopped, nil)
+
+        History.add(change.project_id, "Closed the change",
+          change_id: change.id,
+          person_id: person.id,
+          commit: change.head_commit
+        )
+
+        Oban.insert!(Close.new(%{change_id: change.id}))
+        # The change may have held up the merge of another one.
+        Merge.wake(change.project_id)
+      end)
+    else
+      {:error, "Confirm that you want to close this change."}
+    end
+  end
+
+  def close(%Actor{}, %Change{}, _confirmation), do: {:error, :forbidden}
 
   @doc "Starts another run where the last one stopped, from the last pushed commit."
   def continue(%Actor{role: role, person: person}, %Change{} = change)

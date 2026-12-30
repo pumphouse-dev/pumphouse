@@ -43,6 +43,7 @@ defmodule PumphouseWeb.Access do
       "stop" => :developer,
       "send_failure" => :developer,
       "rerun" => :developer,
+      "close" => :developer,
       "approve" => :developer,
       "reject" => :developer
     },

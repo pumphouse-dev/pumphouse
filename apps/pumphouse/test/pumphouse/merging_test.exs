@@ -226,6 +226,21 @@ defmodule Pumphouse.MergingTest do
     assert %{stage: :rebase} = Runs.active(two)
   end
 
+  test "closing a change that waits for its checks lets the next one go ahead" do
+    project = project()
+    one = checked(project)
+    two = second(project, %{"two.py" => "two"})
+    one = approve_all(one)
+    two = approve_all(two)
+    main_moves(one)
+    run_jobs()
+    assert %{stage: :rebase} = Runs.active(one)
+    assert Runs.active(two) == nil
+    :ok = Changes.close(actor(), one, "0001")
+    run_jobs()
+    assert %{stage: :rebase} = Runs.active(two)
+  end
+
   test "a major finding after a clean rebase reopens the pull request gate" do
     change = project() |> checked() |> approve_all()
     # The automatic fix pass is already used up.

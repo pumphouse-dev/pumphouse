@@ -153,6 +153,11 @@ textarea { resize: vertical; }
 .markdown th, .markdown td { border: 1px solid var(--line); padding: 0.375rem 0.75rem; text-align: left; vertical-align: top; }
 .markdown hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
 .target, .language { color: var(--muted); font: 0.8125em var(--mono); }
+.closing { margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+.closing summary { cursor: pointer; color: var(--muted); }
+.closing form { margin-top: 1rem; }
+.check { display: flex; gap: 0.625rem; align-items: center; }
+input[type="checkbox"]:not([type="hidden"]) { width: 1.125rem; height: 1.125rem; accent-color: var(--text); }
 .source { margin: 1.5rem 0; }
 .source summary { cursor: pointer; color: var(--muted); }
 .source pre { border: 1px solid var(--line); border-radius: 6px; padding: 0.875rem 1rem; margin-top: 0.5rem; }

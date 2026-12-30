@@ -37,10 +37,15 @@ defmodule Pumphouse.Changes.OpenPull do
              title,
              "This change is managed in Pumphouse: #{url}"
            ) do
-      Changes.pull_changed(change, number, :open)
-      Changes.advance(change)
-      Changes.enqueue_sync(change)
-      :ok
+      # The change may have closed while GitHub was answering.
+      if Repo.get!(Change, change.id).state == :open do
+        Changes.pull_changed(change, number, :open)
+        Changes.advance(change)
+        Changes.enqueue_sync(change)
+        :ok
+      else
+        GitHub.close_pull(Projects.repo(project), number)
+      end
     end
   end
 end

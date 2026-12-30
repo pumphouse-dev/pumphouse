@@ -149,7 +149,7 @@ defmodule PumphouseWeb.Components do
     ~H"""
     <div class="failure">
       <p class="error"><.icon name="fail" /> {failure_name(@failure.kind)}</p>
-      <details>
+      <details open>
         <summary>Error</summary>
         <pre><.untrusted text={@failure.error} terminal /></pre>
       </details>
@@ -183,7 +183,7 @@ defmodule PumphouseWeb.Components do
       assign(
         assigns,
         :gates,
-        for(name <- Gates.names(), do: Enum.find(assigns.change.gates, &(&1.name == name)))
+        for(name <- Gates.names(), do: shown(assigns.change, name))
       )
 
     ~H"""
@@ -195,6 +195,14 @@ defmodule PumphouseWeb.Components do
       </li>
     </ol>
     """
+  end
+
+  # Nobody can decide on a gate once the change is no longer open.
+  defp shown(%Change{gates: gates, state: state}, name) do
+    case Enum.find(gates, &(&1.name == name)) do
+      %{state: :waiting} = gate when state != :open -> %{gate | state: :closed}
+      gate -> gate
+    end
   end
 
   @doc "The page where people decide on a gate. The change's project must be loaded."
@@ -254,8 +262,8 @@ defmodule PumphouseWeb.Components do
 
   attr :change, :map, required: true
 
-  @doc "Where a change is on its way into main, once every gate is approved."
-  def merge_state(assigns) do
+  @doc "Whether a change is on its way into main or closed. An open change that is not approved shows nothing."
+  def change_state(assigns) do
     assigns =
       assign(assigns, approved?: Enum.all?(assigns.change.gates, &(&1.state == :approved)))
 
@@ -273,6 +281,16 @@ defmodule PumphouseWeb.Components do
     <p :if={@change.merge_error} class="error">
       <.icon name="fail" /> The last attempt to merge failed. Pumphouse keeps trying.
       GitHub said: <.untrusted text={@change.merge_error} />
+    </p>
+    <p :if={@change.state == :closing} role="status">
+      <.badge tone={:busy}>Being closed</.badge>
+    </p>
+    <p :if={@change.state == :closed}>
+      <.badge tone={:muted}>Closed</.badge>
+    </p>
+    <p :if={@change.close_error} class="error">
+      <.icon name="fail" /> The last attempt to close this change failed. Pumphouse keeps trying.
+      <.untrusted text={@change.close_error} />
     </p>
     """
   end
@@ -357,6 +375,8 @@ defmodule PumphouseWeb.Components do
         </.link>
         <.badge :if={change.state == :merging} tone={:busy}>Being merged</.badge>
         <.badge :if={change.state == :merged} tone={:muted}>Merged</.badge>
+        <.badge :if={change.state == :closing} tone={:busy}>Being closed</.badge>
+        <.badge :if={change.state == :closed} tone={:muted}>Closed</.badge>
         <.badge :if={gate = change.state == :open && waiting_gate(change)} tone={:action}>
           {gate_name(gate)} needs a decision
         </.badge>

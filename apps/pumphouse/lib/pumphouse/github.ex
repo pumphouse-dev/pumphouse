@@ -32,6 +32,7 @@ defmodule Pumphouse.GitHub do
               {:ok, %{number: integer(), state: :open | :closed} | nil} | {:error, term()}
   @doc "The commit on `main` that a pull request was merged as, or nil if it has not merged."
   @callback merge_commit(repo(), integer()) :: {:ok, String.t() | nil} | {:error, term()}
+  @callback close_pull(repo(), integer()) :: :ok | {:error, term()}
   @callback report_ready(repo(), String.t(), boolean()) :: :ok | {:error, term()}
   @callback merge_pull(repo(), integer(), String.t()) ::
               {:ok, String.t()} | {:refused, String.t()} | {:error, term()}
@@ -57,6 +58,7 @@ defmodule Pumphouse.GitHub do
   def read_file(repo, path, commit), do: client().read_file(repo, path, commit)
   def open_pull(repo, branch, title, body), do: client().open_pull(repo, branch, title, body)
   def find_pull(repo, branch), do: client().find_pull(repo, branch)
+  def close_pull(repo, number) when is_integer(number), do: client().close_pull(repo, number)
   def merge_commit(repo, number) when is_integer(number), do: client().merge_commit(repo, number)
 
   @doc "Reports the one check that lets a commit into `main`, or takes it back."

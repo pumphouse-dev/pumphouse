@@ -35,7 +35,7 @@ defmodule PumphouseWeb.ReviewsLive do
           <.link navigate={
             ~p"/projects/#{@change.project.name}/changes/#{Change.label(@change)}/reviews/#{review.id}"
           }>
-            Commit <code class="grow">{String.slice(review.commit, 0, 7)}</code>
+            <span class="grow">Commit <code>{String.slice(review.commit, 0, 7)}</code></span>
           </.link>
           <span :if={review.completed_at} class="muted">{finding_count(review.findings)}</span>
           <.time at={review.inserted_at} />

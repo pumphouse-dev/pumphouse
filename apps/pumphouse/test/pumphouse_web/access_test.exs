@@ -145,6 +145,7 @@ defmodule PumphouseWeb.AccessTest do
       {PumphouseWeb.ChangeLive, "stop"} => {change, %{}},
       {PumphouseWeb.ChangeLive, "send_failure"} => {change, %{"commit" => commit}},
       {PumphouseWeb.ChangeLive, "rerun"} => {change, %{}},
+      {PumphouseWeb.ChangeLive, "close"} => {change, %{"confirm" => "0001"}},
       {PumphouseWeb.ChangeLive, "approve"} => {change, %{"commit" => commit}},
       {PumphouseWeb.ChangeLive, "reject"} => {change, %{"commit" => commit, "text" => "x"}},
       {PumphouseWeb.PreviewLive, "approve"} => {change <> "/preview", %{"commit" => commit}},
