@@ -68,10 +68,14 @@ defmodule PumphouseWeb.RunLive do
   end
 
   defp load(socket, run) do
+    change = socket.assigns.change
+    active? = Runs.Run.active?(run)
+
     assign(socket,
       run: run,
-      latest: Runs.latest(socket.assigns.change).id == run.id,
+      latest: Runs.latest(change).id == run.id,
       instructions: Runs.instructions(run),
+      waiting: if(active?, do: Runs.waiting_instructions(change), else: []),
       cost: Runs.cost(run)
     )
   end
@@ -137,13 +141,7 @@ defmodule PumphouseWeb.RunLive do
       </p>
       <section :if={@instructions != []}>
         <h2>Instructions</h2>
-        <ul class="rows history">
-          <li :for={instruction <- @instructions}>
-            <strong>{instruction.person.username}</strong>
-            <span class="grow detail"><.untrusted text={instruction.text} /></span>
-            <span class="muted">{if instruction.delivered_at, do: "Read by the agent", else: "Waiting"}</span>
-          </li>
-        </ul>
+        <.instructions instructions={@instructions} />
       </section>
       <h2>Activity</h2>
       <ol id="events" class="log" phx-update="stream" role="log" aria-label="Run activity">
@@ -153,6 +151,7 @@ defmodule PumphouseWeb.RunLive do
         </li>
       </ol>
       <section :if={@can_act and @change.state == :open} class="panel">
+        <.instructions :if={@waiting != []} instructions={@waiting} />
         <.write_box id="instruct" event="instruct" label="Tell the agent something" button="Send" />
         <.public_notice />
       </section>

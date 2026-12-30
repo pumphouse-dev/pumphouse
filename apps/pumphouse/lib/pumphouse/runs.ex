@@ -68,6 +68,10 @@ defmodule Pumphouse.Runs do
   defp held(change_id),
     do: from(i in Instruction, where: i.change_id == ^change_id and is_nil(i.run_id))
 
+  @doc "The instructions that wait for the next run that works on the change, oldest first."
+  def waiting_instructions(%Change{id: id}),
+    do: Repo.all(from i in held(id), order_by: i.id, preload: :person)
+
   @doc "The person who sent the latest instruction that no run has yet."
   def held_by(%Change{id: id}) do
     Repo.one(

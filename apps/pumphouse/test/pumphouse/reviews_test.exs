@@ -145,6 +145,29 @@ defmodule Pumphouse.ReviewsTest do
     assert Reviews.current(change) == nil
   end
 
+  test "an instruction sent during a review is shown as waiting until a code run gets it" do
+    change = change_with_pull(project()) |> ci_passes()
+    {review, _token} = start_run(change)
+    path = "/projects/shop/changes/0001"
+    {:ok, page, _html} = live(signed_in(), path)
+    {:ok, run_page, _html} = live(signed_in(), "#{path}/runs/#{review.id}")
+    refute render(page) =~ "Waiting for the next run"
+    page |> form("#instruct", %{"text" => "Add the <b>date</b>"}) |> render_submit()
+
+    for view <- [page, run_page] do
+      html = render(view)
+      assert html =~ "Add the &lt;b&gt;date&lt;/b&gt;"
+      assert html =~ "Waiting for the next run"
+    end
+
+    change = review_finishes_of(change, review)
+    assert %{stage: :code} = run = Runs.active(change)
+    refute render(page) =~ "Waiting for the next run"
+    refute render(run_page) =~ "Waiting for the next run"
+    {:ok, _view, html} = live(signed_in(), "#{path}/runs/#{run.id}")
+    assert html =~ "Add the &lt;b&gt;date&lt;/b&gt;"
+  end
+
   test "a review of a commit that is no longer the latest is replaced" do
     change = change_with_pull(project())
     {run, _token} = start_run(change)

@@ -6,6 +6,7 @@ defmodule Pumphouse.GitHub.Client do
   @api "https://api.github.com"
   @upgrade_branch "workflow-upgrade"
   @failed ["failure", "timed_out", "cancelled", "startup_failure"]
+  @step "##[group]Run "
   @log_bytes 200_000
 
   @impl true
@@ -352,15 +353,33 @@ defmodule Pumphouse.GitHub.Client do
       |> String.replace(~r/\e\[[0-9;]*[A-Za-z]/, "")
       |> String.split(["\r\n", "\n"])
       |> Enum.map(&String.replace(&1, ~r/\A\x{FEFF}?\d{4}-\d\d-\d\dT[\d:.]+Z /u, ""))
+      |> Enum.reverse()
 
-    kept = lines |> Enum.reverse() |> Enum.drop_while(&(not String.starts_with?(&1, "##[error]")))
+    kept = Enum.drop_while(lines, &(not String.starts_with?(&1, "##[error]")))
 
-    lines = if kept == [], do: lines, else: Enum.reverse(kept)
-
-    lines
+    if(kept == [], do: lines, else: kept)
+    |> last_step()
     |> Enum.join("\n")
     |> String.replace(<<0>>, "")
     |> String.slice(-4_000, 4_000)
+  end
+
+  # The error belongs to the last step. Each step starts with a group that lists its command and whole environment.
+  defp last_step(reversed) do
+    {output, earlier} = Enum.split_while(reversed, &(not String.starts_with?(&1, @step)))
+    output = Enum.reverse(output)
+
+    case earlier do
+      [] -> output
+      [@step <> command | _] -> ["$ " <> command | after_settings(output)]
+    end
+  end
+
+  defp after_settings(lines) do
+    case Enum.split_while(lines, &(&1 != "##[endgroup]")) do
+      {lines, []} -> lines
+      {_settings, [_end | output]} -> output
+    end
   end
 
   @impl true

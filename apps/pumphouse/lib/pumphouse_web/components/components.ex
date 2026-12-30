@@ -3,6 +3,7 @@ defmodule PumphouseWeb.Components do
   use Phoenix.Component
   alias Pumphouse.Changes.{Aids, Change, Gates}
   alias Pumphouse.Content.{Markdown, Text}
+  alias Pumphouse.Runs.Instruction
 
   attr :flash, :map, required: true
   attr :actor, :map, required: true
@@ -399,6 +400,25 @@ defmodule PumphouseWeb.Components do
     </p>
     """
   end
+
+  attr :instructions, :list, required: true
+
+  @doc "What people told the agent. One without a run waits for the next run that works on the change."
+  def instructions(assigns) do
+    ~H"""
+    <ul class="rows history">
+      <li :for={instruction <- @instructions}>
+        <strong>{instruction.person.username}</strong>
+        <span class="grow detail"><.untrusted text={instruction.text} /></span>
+        <span class="muted">{instruction_state(instruction)}</span>
+      </li>
+    </ul>
+    """
+  end
+
+  defp instruction_state(%Instruction{run_id: nil}), do: "Waiting for the next run"
+  defp instruction_state(%Instruction{delivered_at: nil}), do: "Waiting"
+  defp instruction_state(%Instruction{}), do: "Read by the agent"
 
   attr :id, :string, required: true
   attr :label, :string, required: true

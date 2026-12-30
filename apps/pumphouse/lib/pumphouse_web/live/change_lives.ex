@@ -18,6 +18,7 @@ defmodule PumphouseWeb.ChangeLive do
       project: change.project,
       gate: if(change.state == :open, do: Change.waiting_gate(change)),
       runs: Runs.list(change),
+      waiting: Runs.waiting_instructions(change),
       ci: CI.result(change),
       failure: Failure.of(change),
       missing: Checks.missing(change),
@@ -82,6 +83,7 @@ defmodule PumphouseWeb.ChangeLive do
       <.collisions collisions={@collisions} project={@project} />
       <section class="panel" aria-label="Agent">
         <.agent run={List.first(@runs)} change={@change} project={@project} can_act={@can_act} />
+        <.instructions :if={@waiting != []} instructions={@waiting} />
         <.write_box
           :if={@can_act and @change.state == :open}
           id="instruct"
@@ -191,7 +193,7 @@ defmodule PumphouseWeb.ChangeLive do
       >Continue the run</button>
       <p :if={@run.waiting_for} class="muted" role="status">{@run.waiting_for}</p>
       <p :if={@run.stage == :review and Runs.Run.active?(@run)} class="muted">
-        The reviewing agent sees only the code. What you send now waits for the next build run.
+        The reviewing agent sees only the code. What you send now waits for the next code run.
       </p>
       <p :if={@run.error} class="error"><.icon name="fail" /> <.untrusted text={@run.error} /></p>
     </div>

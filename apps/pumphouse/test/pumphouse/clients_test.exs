@@ -228,8 +228,10 @@ defmodule Pumphouse.ClientsTest do
 
     log =
       String.duplicate("#{stamp}noise\n", 20_000) <>
+        "#{stamp}##[group]Run bash test\n#{stamp}env:\n#{stamp}  KEY: value\n#{stamp}##[endgroup]\n" <>
         "#{stamp}\e[31mFAILED\e[0m tests\n#{stamp}##[error]exit code 1\n#{stamp}cleanup"
 
+    log = start_supervised!({Agent, fn -> log end})
     test = self()
 
     Req.Test.stub(__MODULE__, fn conn ->
@@ -256,14 +258,19 @@ defmodule Pumphouse.ClientsTest do
           |> Plug.Conn.send_resp(302, "")
 
         "/log" ->
-          Plug.Conn.send_resp(conn, 200, log)
+          Plug.Conn.send_resp(conn, 200, Agent.get(log, & &1))
       end
     end)
 
     assert {:ok, "Job: check\n" <> text} = Client.failure_log(@repo, 5)
-    assert String.ends_with?(text, "noise\nFAILED tests\n##[error]exit code 1")
-    assert String.length(text) == 4_000
+    assert text == "$ bash test\nFAILED tests\n##[error]exit code 1"
     assert_received {"logs.example.com", []}
+
+    # A long step keeps only its end.
+    Agent.update(log, fn _ -> String.duplicate("noise\n", 20_000) <> "##[error]exit code 2" end)
+    assert {:ok, "Job: check\n" <> text} = Client.failure_log(@repo, 5)
+    assert String.ends_with?(text, "noise\n##[error]exit code 2")
+    assert String.length(text) == 4_000
   end
 
   test "a person's GitHub token is neither stored nor logged" do
