@@ -50,3 +50,29 @@ You need the owner's GitHub account, and a terminal in this repo with `.envrc` l
 ## Record the result
 
 Add the date, the commit, and anything that differed to the end of this file.
+
+### 2026-12-29, commit `bcb85ea`
+
+An agent followed the steps in the owner's Chrome, signed in as the owner. The owner confirmed the deletion of the fork. The idle day and the deletion of the projects are still open.
+
+| Section | Result |
+| ------- | ------ |
+| Sign in | Passed |
+| Create two projects | Passed. The second was ready about 20 seconds after it was created. |
+| Take a change to a preview | Passed. Gemini cost $1.13 for `walk-python` and $1.01 for `walk-typescript`. |
+| Check a fork | Passed |
+| Measure a day of idle cost | Open. The change in `walk-typescript` is closed and its preview is gone. |
+| Take the installation offline and back | Passed. `make offline` took 87 seconds and `make online` took 57. |
+| Delete the projects | Open, because the idle day needs the preview in `walk-python`. |
+
+What differed from the steps:
+
+- The browser could not open a private window. The sign-in steps ran in the normal profile, which already had a viewer's session. The previews were opened in a separate browser without cookies.
+- The captcha passed without any action, so nobody has tried it as a challenge.
+- The installation went offline and back before the idle day, so that the day after is a full one.
+
+Problems found, none of which stopped a step:
+
+- A click on **Accept the intent** right after the page loads can be lost without a message, because the button works only once the page has connected.
+- The box for telling the agent something keeps its text after it is sent, so the same instruction is easy to send twice.
+- Cloudflare adds its analytics script to the app's pages. The content security policy blocks it, which leaves an error in the console on every page.
