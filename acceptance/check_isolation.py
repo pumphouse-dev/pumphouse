@@ -1,6 +1,6 @@
-"""Checks what sandboxes, runners, and previews can reach, with probes in the real pods.
+"""Checks what sandboxes, runners, previews, staging, and production can reach, with probes in the real pods.
 
-It needs two active runs and one healthy preview whose image has Python:
+It needs two active runs, and a project whose preview, staging site, and production site are awake and have Python:
 python3 acceptance/check_isolation.py <run ID> <other run ID> <project> <change> [<other project> <other change>]
 """
 import concurrent.futures, json, pathlib, re, subprocess, sys
@@ -23,6 +23,7 @@ def address(pod, port):
 
 sandboxes, runners = ([get("pod", "runs", f"run-{r}-{role}") for r in (run_a, run_b)] for role in ("sandbox", "runner"))
 previews = [get("pod", f"p-{p}-preview", selector=f"change={c}") for p, c in zip(sites[::2], sites[1::2])]
+web = {f"preview {i + 1}": p for i, p in enumerate(previews)} | {e: get("pod", f"p-{sites[0]}-{e}", selector="app=web") for e in ("staging", "production")}
 app, caddy, proxy = get("pod", "app", selector="app=app"), get("pod", "edge", selector="app=caddy"), get("pod", "egress", selector="app=proxy")
 server = subprocess.run(KUBECTL + ["config", "view", "--minify", "-o", "jsonpath={.clusters[0].cluster.server}"], capture_output=True, text=True, check=True).stdout
 private = json.loads(subprocess.run(KUBECTL + ["get", "endpointslices", "-n", "default", "-l", "kubernetes.io/service-name=kubernetes", "-o", "json"], capture_output=True, text=True, check=True).stdout)
@@ -37,7 +38,7 @@ common = {
     "npm without the proxy": "104.16.2.34:443", "PyPI without the proxy": "151.101.0.223:443",
     "the cluster's DNS": "dns:34.118.224.10", "the node's DNS": "dns:169.254.20.10", "a public DNS server": "dns:8.8.8.8",
     "its own runner": address(runners[0], 8080), "another run's runner": address(runners[1], 8080), "another sandbox": address(sandboxes[1], 8080),
-    **{f"preview {i + 1}": address(p, 8080) for i, p in enumerate(previews)},
+    **{name: address(p, 8080) for name, p in web.items()},
 }
 
 
@@ -57,11 +58,11 @@ def knocks(who, namespace, pod, name, target, wanted):
 
 
 jobs = [(probe, "sandbox", "runs", f"run-{run_a}-sandbox", common)]
-# A preview gets the same list, with the sandbox in place of itself.
-for i, preview in enumerate(previews[:1]):
-    targets = {k: v for k, v in common.items() if k != f"preview {i + 1}"} | {"a sandbox": address(sandboxes[0], 8080)}
+# A site gets the same list, with the sandbox in place of itself.
+for name in ("preview 1", "staging", "production"):
+    targets = {k: v for k, v in common.items() if k != name} | {"a sandbox": address(sandboxes[0], 8080)}
     targets = {k.replace("its own runner", "a runner"): v for k, v in targets.items()}
-    jobs.append((probe, "preview", preview["metadata"]["namespace"], preview["metadata"]["name"], targets))
+    jobs.append((probe, name, web[name]["metadata"]["namespace"], web[name]["metadata"]["name"], targets))
 box_a, box_b = (address(s, 8080) for s in sandboxes)
 runner_a, runner_b = f"run-{run_a}-runner", f"run-{run_b}-runner"
 jobs += [
@@ -83,7 +84,9 @@ jobs += [
     (knocks, "router", "edge", "deployment/caddy", "the app's internal port", address(app, 4001), False),
     (knocks, "router", "edge", "deployment/caddy", "a sandbox", box_a, False),
     (knocks, "router", "edge", "deployment/caddy", "the internet", "1.1.1.1:443", False),
-    *[(knocks, "router", "edge", "deployment/caddy", f"preview {i + 1}", address(p, 8080), True) for i, p in enumerate(previews)],
+    *[(knocks, "router", "edge", "deployment/caddy", name, address(p, 8080), True) for name, p in web.items()],
+    *[(knocks, "runner", "runs", runner_a, name, address(p, 8080), False) for name, p in web.items()],
+    *[(knocks, "app", "app", "deployment/app", name, address(p, 8080), False) for name, p in web.items()],
 ]
 with concurrent.futures.ThreadPoolExecutor(8) as pool:
     lines = [line for result in [pool.submit(*job) for job in jobs] for line in result.result()]

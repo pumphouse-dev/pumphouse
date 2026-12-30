@@ -33,7 +33,7 @@ people = from(p in Person, where: p.username == "acceptance-test", select: p.id)
 {count, _} = Repo.delete_all(from(s in Session, where: s.person_id in subquery(people)))
 # Once the owner signs in, this person becomes them. Their name is not left on what a test did.
 used = fn table, field -> Repo.exists?(from(r in table, where: field(r, ^field) in subquery(people))) end
-left = for table <- ["history", "approvals", "instructions", "runs"], used.(table, :person_id), do: table
+left = for table <- ["history", "approvals", "instructions", "runs", "deployments"], used.(table, :person_id), do: table
 if left == [], do: Repo.delete_all(from(p in Person, where: p.username == "acceptance-test"))
 IO.puts("COOKIE #{count} sessions ended, " <> if(left == [], do: "and the test person is gone", else: "but the test person stays, because projects still mention them"))
 """
