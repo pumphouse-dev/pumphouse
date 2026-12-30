@@ -307,7 +307,9 @@ defmodule Pumphouse.Releases do
 
     case GitHub.ci_run(repo, release.commit) do
       {:ok, %{completed: false} = run} ->
-        {:ok, run}
+        if ending?(result(release), run),
+          do: {:error, "GitHub is still ending the CI run that failed. Try again in a moment."},
+          else: {:ok, run}
 
       {:ok, %{id: id, attempt: attempt} = run} ->
         with :ok <- GitHub.rerun(repo, id), do: {:ok, %{run | attempt: attempt + 1}}
@@ -319,6 +321,12 @@ defmodule Pumphouse.Releases do
         {:error, to_string(reason)}
     end
   end
+
+  # A run reports its result a few seconds before it ends, and GitHub cannot repeat it until then.
+  defp ending?(%Result{state: :failed, github_run_id: id, attempt: last}, %{id: id, attempt: now}),
+       do: last == nil or now <= last
+
+  defp ending?(_result, _run), do: false
 
   def enqueue_sync(project_id) when is_integer(project_id),
     do: Oban.insert!(Sync.new(%{project_id: project_id}))

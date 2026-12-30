@@ -222,9 +222,7 @@ defmodule PumphouseWeb.Components do
             {environment_name(deployment.kind)}
           </span>
           <span class="muted">{deployment_cause(deployment)}</span>
-          <span :if={deployment.change_list not in [nil, ""]} class="detail">
-            Changes: {deployment.change_list}
-          </span>
+          <span :if={deployment.change_list not in [nil, ""]} class="detail">{"Changes: #{deployment.change_list}"}</span>
           <details :if={deployment.error}>
             <summary>Error</summary>
             <pre class="error"><.untrusted text={deployment.error} terminal /></pre>

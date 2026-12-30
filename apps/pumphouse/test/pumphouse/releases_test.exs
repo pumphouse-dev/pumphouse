@@ -294,6 +294,27 @@ defmodule Pumphouse.ReleasesTest do
       assert desired().production
     end
 
+    test "waits until the CI run that failed has ended, and takes one that someone started on GitHub" do
+      project = project()
+      %{commit: commit} = release = newest(project)
+      # The run reports a few seconds before it ends.
+      Fake.set_ci(repo(project), commit, %{id: 90, completed: false})
+      main_ends(project, commit, :failure)
+      assert {:error, "GitHub is still ending" <> _} = Releases.retry(actor(), release)
+      assert newest(project).state == :failed
+
+      Fake.set_ci(repo(project), commit, %{id: 90, completed: true})
+      :ok = Releases.retry(actor(), release)
+      main_ends(project, commit, :failure)
+      Fake.set_ci(repo(project), commit, %{id: 90, completed: false, attempt: 2})
+      assert {:error, "GitHub is still ending" <> _} = Releases.retry(actor(), release)
+
+      Fake.set_ci(repo(project), commit, %{id: 90, completed: false, attempt: 3})
+      :ok = Releases.retry(actor(), release)
+      assert newest(project).state == :building
+      assert Enum.count(Fake.calls(), &(elem(&1, 0) == :rerun)) == 1
+    end
+
     test "changes nothing if GitHub does not answer" do
       project = project()
       %{commit: commit} = release = newest(project)
