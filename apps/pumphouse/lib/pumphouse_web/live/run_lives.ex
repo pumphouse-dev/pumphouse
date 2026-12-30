@@ -67,8 +67,14 @@ defmodule PumphouseWeb.RunLive do
     end)
   end
 
-  defp load(socket, run),
-    do: assign(socket, run: run, instructions: Runs.instructions(run), cost: Runs.cost(run))
+  defp load(socket, run) do
+    assign(socket,
+      run: run,
+      latest: Runs.latest(socket.assigns.change).id == run.id,
+      instructions: Runs.instructions(run),
+      cost: Runs.cost(run)
+    )
+  end
 
   def handle_info({:run_events, events}, socket),
     do: {:noreply, socket |> reload() |> stream(:events, events)}
@@ -118,7 +124,13 @@ defmodule PumphouseWeb.RunLive do
       wide
     >
       <h1>{stage_name(@run.stage)} run</h1>
-      <ChangeLive.agent run={@run} change={@change} project={@project} can_act={@can_act} />
+      <ChangeLive.agent
+        run={@run}
+        latest={@latest}
+        change={@change}
+        project={@project}
+        can_act={@can_act}
+      />
       <p class="muted">
         Started by {if @run.person, do: @run.person.username, else: "Pumphouse"} at
         <.time at={@run.inserted_at} />. It has cost {money(@cost)}.

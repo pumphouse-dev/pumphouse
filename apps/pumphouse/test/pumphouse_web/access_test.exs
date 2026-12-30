@@ -428,6 +428,16 @@ defmodule PumphouseWeb.AccessTest do
     assert Repo.aggregate(Runs.Run, :count) == 3
   end
 
+  test "only the latest run offers to continue", %{change: change} do
+    :ok = Changes.instruct(actor(), change, "Go")
+    old = Runs.active(change)
+    Runs.finish(old, :interrupted, "Evicted.")
+    {:ok, view, _html} = live(developer(), "/projects/shop/changes/0001/runs/#{old.id}")
+    assert has_element?(view, "button", "Continue the run")
+    :ok = Changes.continue(actor(), change)
+    refute has_element?(view, "button", "Continue the run")
+  end
+
   test "people comment on a change, and others see it without reloading" do
     {:ok, viewer, _html} = live(viewer(), "/projects/shop/changes/0001/comments")
     refute has_element?(viewer, "#comment")

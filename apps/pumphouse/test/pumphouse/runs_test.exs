@@ -110,6 +110,100 @@ defmodule Pumphouse.RunsTest do
     assert history =~ "Halfway there"
   end
 
+  # Moves the clock forward for a run, as if everything that happened to it was that long ago.
+  defp later(run, minutes) do
+    fields = Map.take(Repo.get!(Run, run.id), [:last_seen_at, :token_issued_at])
+
+    past =
+      for {field, %DateTime{} = at} <- fields, do: {field, DateTime.add(at, -minutes, :minute)}
+
+    Repo.update_all(from(r in Run, where: r.id == ^run.id), set: past)
+  end
+
+  defp minutes_ago(minutes), do: DateTime.add(DateTime.utc_now(), -minutes, :minute)
+
+  test "after a long outage of the app, the run is interrupted and waits for a person" do
+    project = project()
+    change = change_at(project, :code)
+    {run, token} = start_run(change)
+    commit = Fake.push(project.github_repo_id, "changes/0001", %{"app.py" => "half"})
+    :ok = Runs.update(run, update(pushed: commit))
+
+    # The app was down for ten minutes and has just started. A runner that is still trying gets its turn.
+    later(run, 10)
+    Runs.interrupt_silent(minutes_ago(0))
+    assert Runs.active(change)
+    assert Pumphouse.Inbox.list() == []
+
+    # Nothing was heard from it for as long as a runner keeps trying.
+    Runs.interrupt_silent(minutes_ago(7))
+    assert Runs.active(change) == nil
+    assert %{state: :interrupted, error: "The runner stopped responding."} = Runs.latest(change)
+    assert Runs.authenticate(token) == :error
+    assert [%{run: %{state: :interrupted}}] = Pumphouse.Inbox.list()
+    assert Pumphouse.Cluster.desired().runs == []
+
+    # Nothing restarts by itself, however long it takes.
+    for _ <- 1..3, do: Runs.start_queued()
+    run_jobs()
+    assert Runs.active(change) == nil
+
+    :ok = Changes.continue(actor(:developer), reload(change))
+    {next, _token} = start_run(change)
+    assert {:ok, %{stage: :code, base: ^commit}} = Runs.describe(next, true)
+    assert Pumphouse.Inbox.list() == []
+  end
+
+  test "a runner that is heard from is not interrupted" do
+    change = change(project())
+    {run, _token} = start_run(change)
+    {:ok, _} = Runs.describe(run, true)
+    later(run, 5)
+    Runs.interrupt_silent(minutes_ago(60))
+    assert Runs.active(change)
+    later(run, 5)
+    :ok = Runs.update(run, update([]))
+    Runs.interrupt_silent(minutes_ago(60))
+    assert Runs.active(change)
+  end
+
+  test "an evicted run continues without a rebase, even when main has moved" do
+    project = project()
+    first = change(project, "One")
+    {run, _token} = start_run(first)
+    {:ok, %{base: start}} = Runs.describe(run, true)
+
+    # Nothing was pushed yet, so the next run starts from the same commit of main.
+    Fake.push(project.github_repo_id, "main", %{"README.md" => "new"})
+    report(runs: [%{id: run.id, sandbox: "ended", runner: "running"}])
+    assert %{state: :interrupted} = Runs.latest(first)
+    :ok = Changes.continue(actor(), first)
+    {run, _token} = start_run(first)
+    assert {:ok, %{base: ^start}} = Runs.describe(run, true)
+
+    commit =
+      Fake.push(project.github_repo_id, "changes/0001", %{"changes/0001/intent.md" => "# I"})
+
+    :ok = Runs.update(run, update(pushed: commit))
+    Fake.push(project.github_repo_id, "main", %{"README.md" => "newer"})
+    report(runs: [%{id: run.id, sandbox: "ready", runner: "ended"}])
+    :ok = Changes.continue(actor(), reload(first))
+    {run, _token} = start_run(first)
+    assert {:ok, %{base: ^commit}} = Runs.describe(run, true)
+    assert reload(first).head_commit == commit
+  end
+
+  test "a run that ends to wait for a person leaves nothing running" do
+    change = change(project())
+    Runs.start_queued()
+    assert [%{change: "0001"}] = Pumphouse.Cluster.desired().runs
+    change = agent_finishes(change, %{"changes/0001/intent.md" => "# Intent"})
+    assert Pumphouse.Cluster.desired().runs == []
+    {:ok, :rejected} = Changes.reject(actor(), change, :intent, change.head_commit, "Shorter")
+    Runs.start_queued()
+    assert [%{change: "0001"}] = Pumphouse.Cluster.desired().runs
+  end
+
   test "a push is found even when GitHub answers with the old commit for a moment" do
     change = change(project())
     {run, _token} = start_run(change)

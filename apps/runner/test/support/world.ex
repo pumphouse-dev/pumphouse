@@ -24,6 +24,13 @@ defmodule Runner.World do
     defp answer(%{down: down} = state, _method, _path, _query, _body) when down > 0,
       do: {{503, %{}}, %{state | down: down - 1}}
 
+    # The app is back just in time to hear that the run was interrupted.
+    defp answer(%{outage: :now} = state, method, path, query, body) do
+      if body["state"] == "interrupted",
+        do: answer(%{state | outage: nil}, method, path, query, body),
+        else: {{503, %{}}, state}
+    end
+
     defp answer(%{ended: true} = state, _method, _path, _query, _body), do: {{401, %{}}, state}
 
     defp answer(state, "GET", _path, query, _body) do
@@ -34,6 +41,12 @@ defmodule Runner.World do
 
     defp answer(state, "PATCH", _path, _query, body) do
       {:ok, update} = Protocol.Codec.decode(Protocol.RunUpdate, body)
+
+      state =
+        if state.outage == :after_first_cost and update.costs != [],
+          do: %{state | outage: :now},
+          else: state
+
       {{200, %{}}, %{state | updates: [update | state.updates]}}
     end
 
@@ -117,7 +130,9 @@ defmodule Runner.World do
       history: ""
     }
 
-    {:ok, app} = Agent.start_link(fn -> %{runs: [run], updates: [], down: 0, ended: false} end)
+    {:ok, app} =
+      Agent.start_link(fn -> %{runs: [run], updates: [], down: 0, outage: nil, ended: false} end)
+
     {:ok, gemini} = Agent.start_link(fn -> %{script: options[:script] || [], requests: []} end)
 
     %{

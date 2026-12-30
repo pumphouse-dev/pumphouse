@@ -177,6 +177,16 @@ defmodule Runner.LoopTest do
     assert %{state: :finished} = ended(world)
   end
 
+  test "a long app outage interrupts the run, and nothing more is asked of the model" do
+    write = command("mkdir -p changes/0001 && echo x > changes/0001/intent.md")
+    world = start(script: [write, finish()])
+    Agent.update(world.app, &%{&1 | outage: :after_first_cost})
+    go(world)
+    assert %{state: :interrupted, error: "The app could not be reached" <> _} = ended(world)
+    assert length(requests(world)) == 1
+    assert pushed(world) == nil
+  end
+
   test "instructions that arrive during a run join the conversation in order" do
     later =
       &%{

@@ -128,6 +128,7 @@ defmodule PumphouseWeb.ChangeLive do
   attr :change, :map, required: true
   attr :project, :map, required: true
   attr :can_act, :boolean, required: true
+  attr :latest, :boolean, default: true, doc: "Only a change's latest run can be continued"
 
   def agent(assigns) do
     ~H"""
@@ -138,7 +139,7 @@ defmodule PumphouseWeb.ChangeLive do
       <.run_badge state={@run.state} />
       <button :if={@can_act and Runs.Run.active?(@run)} class="button" phx-click="stop">Stop</button>
       <button
-        :if={@can_act and @change.state == :open and Runs.Run.continuable?(@run)}
+        :if={@can_act and @latest and @change.state == :open and Runs.Run.continuable?(@run)}
         class="button primary"
         phx-click="continue"
       >Continue the run</button>
