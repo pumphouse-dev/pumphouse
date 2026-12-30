@@ -376,6 +376,42 @@ defmodule PumphouseWeb.AccessTest do
     end
   end
 
+  test "two people watch and instruct one run", %{change: change} do
+    :ok = Changes.instruct(actor(), change, "Go")
+    {run, _token} = start_run(change)
+    page = "/projects/shop/changes/0001/runs/#{run.id}"
+    {:ok, owner, _html} = live(signed_in(), page)
+    {:ok, dev, _html} = live(developer(), page)
+    say = &(&1 |> form("#instruct", %{"text" => &2}) |> render_submit())
+    {:ok, _} = Runs.describe(run, false)
+
+    say.(owner, "Use blue")
+    say.(dev, "Add a test")
+    say.(owner, "Keep it small")
+
+    for view <- [owner, dev] do
+      html = render(view)
+      assert html =~ ~r/owner.*Go.*owner.*Use blue.*dev.*Add a test.*owner.*Keep it small/s
+      assert html =~ "Waiting"
+    end
+
+    # Both pages show when the agent has read them, and both show what it does next.
+    {:ok, described} = Runs.describe(run, false)
+    assert Enum.map(described.instructions, & &1.author) == ["owner", "owner", "dev", "owner"]
+    event = %Protocol.RunEvent{sequence: 1, kind: :message, text: "Painting it blue"}
+    :ok = Runs.update(run, %Protocol.RunUpdate{state: :running, events: [event], costs: []})
+
+    for view <- [owner, dev] do
+      html = render(view)
+      refute html =~ "Waiting"
+      assert html =~ "Painting it blue"
+    end
+
+    dev |> element("button", "Stop") |> render_click()
+    for view <- [owner, dev], do: assert(render(view) =~ "Stopped")
+    assert Runs.active(change) == nil
+  end
+
   test "a run's page follows it live", %{change: change} do
     :ok = Changes.instruct(actor(), change, "Go")
     {run, _token} = start_run(change)

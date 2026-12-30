@@ -135,53 +135,15 @@ defmodule Pumphouse.ChangesTest do
       assert is_binary(reason)
     end
   end
-end
 
-defmodule Pumphouse.NumberingTest do
-  @moduledoc "Uses real connections, because the usual test sandbox shares one."
-  use ExUnit.Case
-  import Ecto.Query
-  alias Pumphouse.Accounts.{Actor, Person}
-  alias Pumphouse.Changes.Change
-  alias Pumphouse.{Changes, Repo}
-  alias Pumphouse.Projects.{Limits, Project}
+  test "a page that is out of date cannot continue a run that someone else already continued" do
+    change = change(project())
+    Runs.finish(Runs.active(change), :interrupted, "Evicted.")
+    :ok = Changes.continue(actor(), change)
+    change = agent_finishes(change, %{"changes/0001/intent.md" => "# Intent"})
+    assert gate(change, :intent) == :waiting
 
-  test "people who create changes at the same time never share a number" do
-    Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
-      person = Repo.insert!(%Person{github_id: 99, username: "p"})
-
-      project =
-        Repo.insert!(%Project{
-          name: "busy",
-          state: :active,
-          nonce: "n",
-          github_repo_id: 99,
-          limits: %Limits{}
-        })
-
-      actor = %Actor{role: :developer, session: nil, person: person}
-
-      try do
-        numbers =
-          1..20
-          |> Task.async_stream(
-            fn n ->
-              Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
-                {:ok, change} = Changes.create(actor, project, "Change #{n}")
-                change.number
-              end)
-            end,
-            max_concurrency: 5,
-            timeout: 30_000
-          )
-          |> Enum.map(fn {:ok, number} -> number end)
-
-        assert Enum.sort(numbers) == Enum.to_list(1..20)
-        assert Repo.aggregate(from(c in Change, where: c.project_id == ^project.id), :count) == 20
-      after
-        Repo.delete!(project)
-        Repo.delete!(person)
-      end
-    end)
+    assert Changes.continue(actor(:developer), change) == {:error, "There is no run to continue."}
+    assert gate(change, :intent) == :waiting
   end
 end

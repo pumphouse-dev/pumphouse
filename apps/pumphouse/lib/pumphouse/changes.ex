@@ -6,6 +6,7 @@ defmodule Pumphouse.Changes do
   alias Pumphouse.Changes.{Approval, Change, ChangeFile, Gate, Gates, Plan, Sync}
   alias Pumphouse.{Events, GitHub, History, Previews, Projects, Repo, Runs}
   alias Pumphouse.Projects.Project
+  alias Pumphouse.Runs.Run
 
   @stages [:intent, :spec, :build]
   @max_text 20_000
@@ -132,17 +133,25 @@ defmodule Pumphouse.Changes do
       when is_developer(role) do
     result =
       Repo.transact(fn ->
-        case Runs.start(change, person) do
-          {:started, run} ->
+        last = Runs.latest(change)
+
+        cond do
+          Runs.active(change) != nil ->
+            {:error, "A run is already active."}
+
+          # Someone else may have continued it since this person's page was drawn.
+          last == nil or not Run.continuable?(last) ->
+            {:error, "There is no run to continue."}
+
+          true ->
+            {:started, run} = Runs.start(change, person)
+
             History.add(change.project_id, "Continued the run",
               change_id: change.id,
               person_id: person.id
             )
 
             {:ok, run}
-
-          {:active, _run} ->
-            {:error, "A run is already active."}
         end
       end)
 

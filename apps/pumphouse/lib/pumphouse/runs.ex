@@ -82,9 +82,16 @@ defmodule Pumphouse.Runs do
     end
   end
 
-  def stop(%Actor{role: role, person: person}, %Run{} = run) when is_developer(role) do
-    History.add(run.project_id, "Stopped the run", change_id: run.change_id, person_id: person.id)
-    finish(run, :stopped, nil)
+  def stop(%Actor{role: role, person: person}, %Run{id: id} = run) when is_developer(role) do
+    # Only the first of two people stops the run, so the history names one of them.
+    if end_all(from(r in Run, where: r.id == ^id), :stopped, nil) == 1,
+      do:
+        History.add(run.project_id, "Stopped the run",
+          change_id: run.change_id,
+          person_id: person.id
+        )
+
+    :ok
   end
 
   def stop(%Actor{}, %Run{}), do: {:error, :forbidden}
@@ -283,11 +290,13 @@ defmodule Pumphouse.Runs do
     instructions = instructions(run)
     ids = for %Instruction{delivered_at: nil, id: id} <- instructions, do: id
 
-    if ids != [],
-      do:
-        Repo.update_all(from(i in Instruction, where: i.id in ^ids),
-          set: [delivered_at: DateTime.utc_now()]
-        )
+    if ids != [] do
+      Repo.update_all(from(i in Instruction, where: i.id in ^ids),
+        set: [delivered_at: DateTime.utc_now()]
+      )
+
+      Events.run_events(run.id, [])
+    end
 
     with {:ok, base} <- base(project, run.change) do
       {:ok,
