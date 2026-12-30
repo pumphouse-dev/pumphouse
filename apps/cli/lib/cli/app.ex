@@ -79,8 +79,12 @@ defmodule Cli.App do
         env: environment
       ])
 
-    {:os_pid, pid} = Port.info(port, :os_pid)
-    close = fn -> System.cmd("kill", ["#{pid}"], stderr_to_stdout: true) end
+    # There is nothing to close if the tunnel ended before its process ID was read.
+    close =
+      case Port.info(port, :os_pid) do
+        {:os_pid, pid} -> fn -> System.cmd("kill", ["#{pid}"], stderr_to_stdout: true) end
+        nil -> fn -> :ok end
+      end
 
     case listen(port, "") do
       {:ok, local} ->
