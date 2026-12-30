@@ -14,7 +14,7 @@ The owner creates the installation's Google Cloud project, with billing, and com
 
 The "Persistent Disk SSD (GB)" quota in `us-central1` was raised to 1,000 GB after milestone 0, because [each node takes 100 GB](../../milestone-0.md#c-gvisor-everywhere). The next limit is eight external addresses, one for each node.
 
-The owner's machine needs Elixir 1.20, Erlang/OTP 28, Node, Terraform, `kubectl`, and `gcloud` with its `gke-gcloud-auth-plugin` component, which `kubectl` uses to sign in to GKE. `.tool-versions` pins the version of everything except `gcloud` and its component.
+The owner's machine needs Elixir 1.20, Erlang/OTP 28, Node, Terraform, `kubectl`, [direnv](https://direnv.net), which loads `.envrc`, and `gcloud` with its `gke-gcloud-auth-plugin` component, which `kubectl` uses to sign in to GKE. `.tool-versions` pins the version of everything except direnv, `gcloud`, and its component.
 
 The GitHub App needs these repository permissions: Administration, Contents, Pull requests, Checks, Workflows, and Actions (all read and write), and Metadata (read). It subscribes to push, pull request, workflow run, and repository events.
 
