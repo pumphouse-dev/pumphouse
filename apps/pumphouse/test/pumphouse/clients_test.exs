@@ -164,19 +164,30 @@ defmodule Pumphouse.ClientsTest do
     assert {:error, _} = Client.find_user("down")
   end
 
-  test "a force push also counts the files that only the old commits touched" do
-    {old, new} = {String.duplicate("a", 40), String.duplicate("b", 40)}
-    path = "/repos/example-org/shop/compare/"
+  test "a comparison says where a branch left main, and counts a renamed file twice" do
+    base = String.duplicate("a", 40)
+    path = "/repos/example-org/shop/compare/main...#{base}"
+    reply = &%{behind_by: 2, merge_base_commit: %{sha: "m"}, files: &1}
 
-    stub(%{
-      {"GET", path <> "#{old}...#{new}"} =>
-        {200, %{status: "diverged", files: [%{filename: "new"}]}},
-      {"GET", path <> "#{new}...#{old}"} =>
-        {200, %{status: "diverged", files: [%{filename: "lost", previous_filename: "was"}]}}
-    })
+    files = [
+      %{filename: "one", sha: "1", patch: "@@"},
+      %{filename: "new", previous_filename: "old", sha: "2"}
+    ]
 
-    assert {:ok, files} = Client.changed_files(@repo, old, new)
-    assert Enum.map(files, & &1.path) == ["new", "lost", "was"]
+    stub(%{{"GET", path} => {200, reply.(files)}})
+
+    assert {:ok, %{behind: 2, merge_base: "m", files: files}} =
+             Client.compare(@repo, "main", base)
+
+    assert files == [
+             %{path: "one", sha: "1", patch: "@@"},
+             %{path: "new", sha: "2", patch: nil},
+             %{path: "old", sha: nil, patch: nil}
+           ]
+
+    # GitHub leaves out the rest without saying so.
+    stub(%{{"GET", path} => {200, reply.(for(n <- 1..300, do: %{filename: "#{n}"}))}})
+    assert {:ok, %{files: :too_many}} = Client.compare(@repo, "main", base)
   end
 
   test "a person's GitHub token is neither stored nor logged" do

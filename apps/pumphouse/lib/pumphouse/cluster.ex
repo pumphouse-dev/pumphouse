@@ -33,7 +33,12 @@ defmodule Pumphouse.Cluster do
       runs:
         Enum.map(
           runs,
-          &%ClusterState.Run{id: &1.id, project: &1.project.name, change: Change.label(&1.change)}
+          &%ClusterState.Run{
+            id: &1.id,
+            project: &1.project.name,
+            change: Change.label(&1.change),
+            sandbox: Run.sandbox?(&1)
+          }
         )
     }
   end
@@ -62,7 +67,7 @@ defmodule Pumphouse.Cluster do
     }
   end
 
-  @doc "Records a report, and answers with the first tokens of runs whose sandboxes are now ready."
+  @doc "Records a report, and answers with the first tokens of runs that are ready for a runner."
   def report(%ClusterReport{} = report) do
     for project <- report.projects, do: project_reported(project)
     for preview <- report.previews, do: preview_reported(preview)
@@ -137,7 +142,8 @@ defmodule Pumphouse.Cluster do
       {%Run{state: :running} = run, %{runner: :missing}} ->
         lost(run, "The runner was evicted or stopped.")
 
-      {%Run{state: :starting, token_issued_at: nil}, %{sandbox: :ready}} ->
+      {%Run{state: :starting, token_issued_at: nil}, %{sandbox: sandbox}}
+      when sandbox in [:ready, :none] ->
         case Runs.issue_first_token(id) do
           {:ok, token} -> [token]
           :error -> []

@@ -35,13 +35,14 @@ defmodule Protocol.ClusterState.Preview do
 end
 
 defmodule Protocol.ClusterState.Run do
-  @moduledoc "A run that should have a sandbox and a runner."
+  @moduledoc "A run that should have a runner. A rebase needs no agent, so it has no sandbox."
   use Protocol.Message
 
   message do
     field :id, Types.id()
     field :project, Types.project()
     field :change, Types.change()
+    field :sandbox, :boolean
   end
 end
 
@@ -82,12 +83,12 @@ defmodule Protocol.ClusterReport.Preview do
 end
 
 defmodule Protocol.ClusterReport.Run do
-  @moduledoc "How a run's two pods are doing."
+  @moduledoc "How a run's pods are doing. The sandbox is `none` for a run that needs none."
   use Protocol.Message
 
   message do
     field :id, Types.id()
-    field :sandbox, {:enum, [:missing, :pending, :ready, :ended]}
+    field :sandbox, {:enum, [:none, :missing, :pending, :ready, :ended]}
     field :runner, {:enum, [:missing, :pending, :running, :ended]}
     field :waiting_for, {:string, 1000}, optional: true
   end

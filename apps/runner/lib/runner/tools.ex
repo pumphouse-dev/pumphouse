@@ -5,20 +5,26 @@ defmodule Runner.Tools do
 
   @command_seconds 600
 
-  def definitions(%Run{stage: stage}) do
+  # An agent that cannot settle a conflict says so, and a person takes over.
+  def definitions(%Run{stage: :conflicts}) do
     [
+      command(),
+      write_file(),
       tool(
-        "run_command",
-        "Runs a shell command in the project's folder and returns its exit status and output. It is stopped after ten minutes.",
-        %{command: "The command"}
+        "finish",
+        "Ends your work. Every conflict has to be resolved, with no markers left.",
+        %{summary: "One line that says how the conflicts were resolved"}
       ),
       tool(
-        "write_file",
-        "Writes a whole file in the project's folder, and replaces the file if it exists.",
-        %{path: "The path from the project's folder", content: "The file's text"}
-      ),
-      finish(stage)
-    ] ++
+        "give_up",
+        "Ends your work without a result and asks a person to decide. Use it only if you cannot tell how the two sides fit together.",
+        %{reason: "What a person has to decide"}
+      )
+    ]
+  end
+
+  def definitions(%Run{stage: stage}) do
+    [command(), write_file(), finish(stage)] ++
       if(stage == :code,
         do: [
           tool(
@@ -29,6 +35,22 @@ defmodule Runner.Tools do
         ],
         else: []
       )
+  end
+
+  defp command do
+    tool(
+      "run_command",
+      "Runs a shell command in the project's folder and returns its exit status and output. It is stopped after ten minutes.",
+      %{command: "The command"}
+    )
+  end
+
+  defp write_file do
+    tool(
+      "write_file",
+      "Writes a whole file in the project's folder, and replaces the file if it exists.",
+      %{path: "The path from the project's folder", content: "The file's text"}
+    )
   end
 
   defp finish(:code) do
@@ -97,7 +119,7 @@ defmodule Runner.Tools do
           with :ok <- Api.event(loop.api, :pushed, commit), do: {:finished, commit}
 
         :unchanged ->
-          if loop.git.branch_exists,
+          if loop.git.head,
             do: {:finished, loop.git.base},
             else: refuse(loop, "Nothing has changed, so there is nothing to finish.")
 
@@ -112,6 +134,13 @@ defmodule Runner.Tools do
       {:error, reason} -> {:error, reason}
     end
   end
+
+  def call(%Loop{run: %Run{stage: :conflicts}}, %{
+        name: "give_up",
+        arguments: %{"reason" => reason}
+      })
+      when is_binary(reason),
+      do: {:error, {:failed, "The agent could not resolve the conflicts: #{reason}"}}
 
   def call(%Loop{} = loop, %{name: name}),
     do: {:ok, loop, "There is no tool #{inspect(name)} that takes these arguments."}
@@ -143,6 +172,9 @@ defmodule Runner.Tools do
       {:error, reason} -> {:error, reason}
     end
   end
+
+  # Remaining markers are found when the work is committed.
+  defp check(%Loop{run: %Run{stage: :conflicts}}), do: :ok
 
   defp check(%Loop{run: %Run{stage: stage, change: change}} = loop) do
     path = "changes/#{change}/#{stage}.md"

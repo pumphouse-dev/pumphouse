@@ -145,11 +145,49 @@ defmodule Pumphouse.Case do
     run = Runs.active(change)
 
     %{tokens: [%{token: token}]} =
-      report(runs: [%{id: run.id, sandbox: "ready", runner: "missing"}])
+      report(
+        runs: [
+          %{
+            id: run.id,
+            sandbox: if(Runs.Run.sandbox?(run), do: "ready", else: "none"),
+            runner: "missing"
+          }
+        ]
+      )
 
     {:ok, run} = Runs.authenticate(token)
     {run, token}
   end
+
+  @doc "Ends a run with a report, as its runner would."
+  def run_ends(run, fields \\ []) do
+    fields = Keyword.merge([state: :finished, events: [], costs: []], fields)
+    Runs.update(run, struct!(Protocol.RunUpdate, fields))
+  end
+
+  @doc "Does a change's rebase or conflict fix, and edits files along the way."
+  def rebase_finishes(change, files \\ %{}) do
+    {run, _token} = start_run(change)
+    true = run.stage in [:rebase, :conflicts]
+    {:ok, _described} = Runs.describe(run, true)
+
+    commit =
+      GitHub.Fake.rebase(
+        repo_id(change),
+        Pumphouse.Changes.Change.branch(change),
+        files
+      )
+
+    :ok = run_ends(run, pushed: commit)
+    reload(change)
+  end
+
+  @doc "Someone else's work lands on main."
+  def main_moves(change, files \\ %{"other.py" => "new"}),
+    do: GitHub.Fake.push(repo_id(change), "main", files)
+
+  defp repo_id(change),
+    do: Repo.get!(Pumphouse.Projects.Project, change.project_id).github_repo_id
 
   @doc "Pushes files as the agent and ends its run."
   def agent_finishes(change, files) do

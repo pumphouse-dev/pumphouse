@@ -42,14 +42,14 @@ defmodule Controller.Templates.Run do
   end
 
   def runner(%Run{id: id, project: project, change: change}, address, token, %Config{} = config)
-      when is_binary(address) and is_binary(token) do
-    variables = [
-      {"APP_URL", config.app_url},
-      {"RUN_PATH", "/api/projects/#{project}/changes/#{change}/runs/#{id}"},
-      {"RUN_TOKEN", token},
-      {"SANDBOX_URL", "http://#{address}:8080"},
-      {"GOOGLE_PROJECT", config.google_project}
-    ]
+      when (is_binary(address) or is_nil(address)) and is_binary(token) do
+    variables =
+      [
+        {"APP_URL", config.app_url},
+        {"RUN_PATH", "/api/projects/#{project}/changes/#{change}/runs/#{id}"},
+        {"RUN_TOKEN", token},
+        {"GOOGLE_PROJECT", config.google_project}
+      ] ++ if(address, do: [{"SANDBOX_URL", "http://#{address}:8080"}], else: [])
 
     container = %{
       name: "runner",

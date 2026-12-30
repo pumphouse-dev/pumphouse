@@ -189,48 +189,30 @@ defmodule Pumphouse.GitHub.Client do
     end
   end
 
-  @impl true
-  def changed_files(_repo, same, same), do: {:ok, []}
-
-  def changed_files(repo, from, to) do
-    with {:ok, files, status} <- compare(repo, from, to) do
-      # After a force push, the files that only the old commits touched have changed too.
-      if status in ["ahead", "identical"] do
-        {:ok, files}
-      else
-        case compare(repo, to, from) do
-          {:ok, lost, _status} when is_list(files) and is_list(lost) ->
-            {:ok, Enum.uniq_by(files ++ lost, & &1.path)}
-
-          {:ok, _files, _status} ->
-            {:ok, :too_many}
-
-          {:error, reason} ->
-            {:error, reason}
-        end
-      end
-    end
-  end
-
   # GitHub lists at most 300 files.
-  defp compare(repo, from, to) do
-    case call(:get, path(repo) <> "/compare/#{from}...#{to}", :installation) do
-      {:ok, 200, %{"files" => files, "status" => status}} when length(files) < 300 ->
-        {:ok, Enum.flat_map(files, &file/1), status}
-
-      {:ok, 200, %{"status" => status}} ->
-        {:ok, :too_many, status}
+  @impl true
+  def compare(repo, base, head) do
+    case call(:get, path(repo) <> "/compare/#{base}...#{head}", :installation) do
+      {:ok, 200,
+       %{
+         "files" => files,
+         "behind_by" => behind,
+         "merge_base_commit" => %{"sha" => merge_base}
+       }} ->
+        files = if length(files) < 300, do: Enum.flat_map(files, &file/1), else: :too_many
+        {:ok, %{behind: behind, merge_base: merge_base, files: files}}
 
       other ->
         failure(other)
     end
   end
 
-  defp file(%{"previous_filename" => old, "filename" => new} = file) do
-    [%{path: new, patch: file["patch"]}, %{path: old, patch: nil}]
-  end
+  # A renamed file counts as two, because work on either name can collide with it.
+  defp file(%{"previous_filename" => old, "filename" => new} = file),
+    do: [%{path: new, sha: file["sha"], patch: file["patch"]}, %{path: old, sha: nil, patch: nil}]
 
-  defp file(%{"filename" => path} = file), do: [%{path: path, patch: file["patch"]}]
+  defp file(%{"filename" => path} = file),
+    do: [%{path: path, sha: file["sha"], patch: file["patch"]}]
 
   @impl true
   def read_file(repo, file, commit) do

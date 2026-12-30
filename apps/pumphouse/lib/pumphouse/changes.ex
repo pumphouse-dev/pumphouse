@@ -2,8 +2,20 @@ defmodule Pumphouse.Changes do
   @moduledoc "Changes, their gates, and what happens when their branches move."
   import Ecto.Query
   import Pumphouse.Accounts.Actor, only: [is_developer: 1]
-  alias Pumphouse.Accounts.Actor
-  alias Pumphouse.Changes.{Approval, Change, ChangeFile, Comment, Gate, Gates, Plan, Sync}
+  alias Pumphouse.Accounts.{Actor, Person}
+
+  alias Pumphouse.Changes.{
+    Approval,
+    Branch,
+    Change,
+    ChangeFile,
+    Comment,
+    Gate,
+    Gates,
+    OpenPull,
+    Sync
+  }
+
   alias Pumphouse.{Events, GitHub, History, Previews, Projects, Repo, Runs}
   alias Pumphouse.Projects.Project
   alias Pumphouse.Runs.Run
@@ -192,16 +204,106 @@ defmodule Pumphouse.Changes do
   @doc "Approves a gate for the commit that the person's page showed."
   def approve(%Actor{role: role, person: person}, %Change{} = change, gate, commit)
       when is_developer(role) and gate in @stages and is_binary(commit) do
-    decide(change, commit, fn change ->
-      with {:ok, _gates} <- gate_event(change, {:approved, gate}) do
-        record(change, person, gate, :approved, commit, nil)
-        Runs.start(change, person)
-        {:ok, :approved}
-      end
-    end)
+    with {:ok, behind?} <- Branch.behind?(change) do
+      decide(change, commit, &approved(&1, person, gate, commit, behind?))
+    end
   end
 
   def approve(%Actor{}, %Change{}, _gate, _commit), do: {:error, :forbidden}
+
+  # The approval counts only if the rebase leaves the plan as the approver saw it.
+  defp approved(change, person, :build, commit, true) do
+    with {:ok, _gates} <- Gates.next(gates(change), {:approved, :build}) do
+      change |> set_rebase(:needed) |> Runs.start(person, approved_commit: commit)
+      {:ok, :rebasing}
+    end
+  end
+
+  defp approved(change, person, gate, commit, behind?) do
+    with {:ok, _gates} <- gate_event(change, {:approved, gate}) do
+      record(change, person, gate, :approved, commit, nil)
+      change = if behind?, do: set_rebase(change, :needed), else: change
+      Runs.start(change, person)
+      {:ok, :approved}
+    end
+  end
+
+  defp set_rebase(%Change{id: id} = change, rebase) when rebase in [nil, :needed, :conflicts] do
+    Repo.update_all(from(c in Change, where: c.id == ^id), set: [rebase: rebase])
+    %{change | rebase: rebase}
+  end
+
+  @doc "Queues a rebase onto the latest `main`, unless something else has happened to the change."
+  def rebase(%Change{head_commit: commit} = change, person) when is_binary(commit) do
+    {:ok, _} =
+      Repo.transact(fn ->
+        change = Repo.get!(Change, change.id)
+
+        if change.state == :open and change.head_commit == commit and Runs.active(change) == nil,
+          do: change |> set_rebase(:needed) |> Runs.start(person)
+
+        {:ok, change}
+      end)
+
+    Events.change_changed(change.project_id, change.id)
+    :ok
+  end
+
+  # Runs calls this in the transaction that ends a rebase or a conflict fix.
+  @doc "Goes on with whatever the rebase was for."
+  def rebased(%Change{} = change, %Run{} = run, conflicts?) when is_boolean(conflicts?) do
+    person = run.person_id && Repo.get!(Person, run.person_id)
+
+    if conflicts? do
+      # Instructions that were sent earlier are not about the conflicts, so they wait.
+      change |> set_rebase(:conflicts) |> Runs.start(person, hold: true)
+    else
+      change = set_rebase(change, nil)
+      stage = next_stage(change)
+
+      cond do
+        count_approval(change, run) ->
+          Runs.start(change, person)
+
+        stage != :code and Map.fetch!(gates(change), stage) == :closed ->
+          Runs.start(change, person)
+
+        true ->
+          advance(change)
+      end
+    end
+  end
+
+  defp count_approval(change, %Run{approver_id: id, approved_commit: commit})
+       when is_integer(id) do
+    with {:ok, _gates} <- gate_event(change, {:approved, :build}) do
+      record(change, Repo.get!(Person, id), :build, :approved, commit, nil)
+      true
+    else
+      {:error, :not_waiting} -> false
+    end
+  end
+
+  defp count_approval(_change, %Run{approver_id: nil}), do: false
+
+  @doc """
+  Does what comes next for a change that no run is working on. It can be called at any time,
+  and does nothing if the change waits for a person.
+  """
+  def advance(%Change{} = change) do
+    cond do
+      author = Runs.held_by(change) ->
+        Runs.start(change, author)
+
+      next_stage(change) == :code and change.head_commit != nil ->
+        Oban.insert!(OpenPull.new(%{change_id: change.id}))
+
+      true ->
+        :ok
+    end
+
+    :ok
+  end
 
   @doc "Rejects a gate. The comment becomes the agent's next instruction."
   def reject(%Actor{role: role, person: person}, %Change{} = change, gate, commit, comment)
@@ -333,102 +435,6 @@ defmodule Pumphouse.Changes do
         do: Oban.insert!(Sync.new(%{change_id: id}))
 
     :ok
-  end
-
-  @doc "Records where a change's branch is now. A push that anyone made reopens the gates that it affects."
-  def branch_moved(%Change{} = change, commit) when is_binary(commit) do
-    change = Repo.get!(Change, change.id)
-
-    if change.head_commit == commit or change.state != :open do
-      {:ok, change}
-    else
-      project = Repo.get!(Project, change.project_id)
-      repo = Projects.repo(project)
-
-      with {:ok, main} when is_binary(main) <- GitHub.branch_head(repo, "main"),
-           {:ok, moved} <- GitHub.changed_files(repo, change.head_commit || main, commit),
-           {:ok, files} <- GitHub.changed_files(repo, main, commit),
-           {:ok, intent} <- GitHub.read_file(repo, Change.stage_path(change, :intent), commit),
-           {:ok, spec} <- GitHub.read_file(repo, Change.stage_path(change, :spec), commit),
-           {:ok, build} <- GitHub.read_file(repo, Change.stage_path(change, :build), commit),
-           {:ok, contract} <- GitHub.read_file(repo, "pumphouse.yaml", commit) do
-        fields = [
-          head_commit: commit,
-          intent_text: intent,
-          spec_text: spec,
-          build_text: build,
-          health_path: Plan.health_path(contract || "")
-        ]
-
-        store_move(change, fields, kinds(change, moved), Plan.files(build || ""), files)
-      else
-        {:ok, nil} -> {:error, "the project has no main branch"}
-        {:error, reason} -> {:error, reason}
-      end
-    end
-  end
-
-  defp store_move(change, fields, kinds, planned, changed) do
-    # Another report may have recorded a move while GitHub was answering.
-    same_head = from c in Change, where: c.id == ^change.id and c.state == :open
-
-    same_head =
-      if change.head_commit,
-        do: where(same_head, [c], c.head_commit == ^change.head_commit),
-        else: where(same_head, [c], is_nil(c.head_commit))
-
-    result =
-      Repo.transact(fn ->
-        case Repo.update_all(same_head, set: fields) do
-          {1, _} ->
-            store_files(change, planned, changed)
-            {:ok, _gates} = gate_event(change, {:pushed, kinds})
-            unless Runs.active(change), do: offer(Repo.get!(Change, change.id))
-
-            History.add(change.project_id, "The branch moved",
-              change_id: change.id,
-              commit: fields[:head_commit]
-            )
-
-            change = Repo.get!(Change, change.id)
-            Previews.refresh(change)
-            {:ok, change}
-
-          {0, _} ->
-            {:error, "the branch moved again"}
-        end
-      end)
-
-    Events.change_changed(change.project_id, change.id)
-    result
-  end
-
-  # A push that is too large to list is treated as if it changed every stage file.
-  defp kinds(_change, :too_many), do: @stages
-
-  defp kinds(change, files) do
-    for %{path: path} <- files, uniq: true do
-      Enum.find(@stages, :other, &(Change.stage_path(change, &1) == path))
-    end
-  end
-
-  defp store_files(change, planned, changed) do
-    changed = if changed == :too_many, do: [], else: changed
-    patches = Map.new(changed, &{&1.path, &1.patch})
-    Repo.delete_all(from f in ChangeFile, where: f.change_id == ^change.id)
-
-    rows =
-      for path <- Enum.uniq(planned ++ Map.keys(patches)) do
-        %{
-          change_id: change.id,
-          path: path,
-          planned: path in planned,
-          changed: is_map_key(patches, path),
-          patch: patches[path] && String.slice(patches[path], 0, 200_000)
-        }
-      end
-
-    for chunk <- Enum.chunk_every(rows, 200), do: Repo.insert_all(ChangeFile, chunk)
   end
 
   @doc "Records the state of a change's pull request."

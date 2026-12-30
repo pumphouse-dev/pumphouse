@@ -1,6 +1,6 @@
 Current stage: code.
 
-The intent, spec, and build plan in `changes/CHANGE/` are approved. Do the work in `build.md`, with tests.
+The intent, spec, and build plan in `changes/CHANGE/` are approved. Do the work in `build.md`, with tests. If the branch already has code for this change, keep it and change only what the plan or an instruction calls for.
 
 The project's contract with Pumphouse:
 

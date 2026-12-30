@@ -127,6 +127,7 @@ defmodule Runner.World do
       model: "gemini-3.8-flash",
       title: "Add a page",
       instructions: [%Protocol.Instruction{id: 1, author: "jo", text: "Add a page"}],
+      findings: [],
       history: ""
     }
 
@@ -174,6 +175,41 @@ defmodule Runner.World do
     {remote, git(work, ["rev-parse", "HEAD"])}
   end
 
+  @doc "Someone commits to a branch on GitHub. A file without text is deleted."
+  def commit(world, branch, files, message) do
+    work = world.root <> "/work"
+    git(work, ["fetch", "-q", world.remote, "+refs/heads/*:refs/remotes/origin/*"])
+
+    start =
+      if git(work, ["branch", "-r", "--list", "origin/#{branch}"]) == "",
+        do: "origin/main",
+        else: "origin/#{branch}"
+
+    git(work, ["checkout", "-q", "-B", "work", start])
+
+    for {path, text} <- files do
+      path = Path.join(work, path)
+      File.mkdir_p!(Path.dirname(path))
+      if text, do: File.write!(path, text), else: File.rm!(path)
+    end
+
+    git(work, ["add", "-A", "-f"])
+    git(work, ["commit", "-qm", message])
+    git(work, ["push", "-q", world.remote, "HEAD:refs/heads/#{branch}"])
+    git(work, ["rev-parse", "HEAD"])
+  end
+
+  @doc "Starts the next run of the change's branch as it is now."
+  def next_run(world, fields) do
+    head = git(world.remote, ["rev-parse", "changes/0001"])
+    run = struct!(%{world.run | base: head}, fields)
+    Agent.update(world.app, &%{&1 | runs: [run]})
+    %{world | run: run}
+  end
+
+  @doc "The text of a file on the change's branch."
+  def file(world, path), do: git(world.remote, ["show", "changes/0001:#{path}"])
+
   def git(folder, arguments) do
     {output, 0} =
       System.cmd(
@@ -194,15 +230,14 @@ defmodule Runner.World do
     String.trim(output)
   end
 
-  def go(world),
-    do:
-      Runner.Main.run(
-        world.api,
-        world.sandbox,
-        world.client,
-        world.root <> "/clone.git",
-        fn "org/shop" -> world.remote end
-      )
+  def go(world) do
+    {sandbox, client} =
+      if world.run.stage == :rebase, do: {nil, nil}, else: {world.sandbox, world.client}
+
+    Runner.Main.run(world.api, sandbox, client, world.root <> "/clone.git", fn "org/shop" ->
+      world.remote
+    end)
+  end
 
   def updates(world), do: Agent.get(world.app, &Enum.reverse(&1.updates))
   def ended(world), do: world |> updates() |> List.last()

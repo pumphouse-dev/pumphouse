@@ -209,7 +209,17 @@ defmodule PumphouseWeb.StageLive do
     )
   end
 
-  defp decided(socket, {:ok, _decision}) do
+  defp decided(socket, {:ok, decision}) do
+    socket =
+      if decision == :rebasing,
+        do:
+          put_flash(
+            socket,
+            :info,
+            "The branch is being moved onto the latest main. Your approval counts once that is done, unless main has changed the same files."
+          ),
+        else: socket
+
     {:noreply,
      push_navigate(socket,
        to:

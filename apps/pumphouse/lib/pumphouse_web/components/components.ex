@@ -176,6 +176,9 @@ defmodule PumphouseWeb.Components do
   defp gate_state(:waiting), do: "Needs a decision"
   defp gate_state(:approved), do: "Approved"
   def stage_name(:code), do: "Code"
+  def stage_name(:rebase), do: "Rebase"
+  def stage_name(:conflicts), do: "Conflict fix"
+  def stage_name(:review), do: "Review"
   def stage_name(stage), do: gate_name(stage)
 
   attr :collisions, :map,

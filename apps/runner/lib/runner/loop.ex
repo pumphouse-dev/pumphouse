@@ -10,7 +10,8 @@ defmodule Runner.Loop do
 
   @doc "Returns `{:finished, commit}` or an error that says how the run ended."
   def run(%__MODULE__{run: run} = loop) do
-    turn(%{loop | history: [Gemini.user(Prompts.opening(run))], seen: last_id(run.instructions)})
+    opening = Gemini.user(Prompts.opening(run, loop.git))
+    turn(%{loop | history: [opening], seen: last_id(run.instructions)})
   end
 
   defp turn(%__MODULE__{turns: @max_turns}),

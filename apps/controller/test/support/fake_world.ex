@@ -115,7 +115,11 @@ defmodule Controller.FakeWorld do
   defp answer("app", "PATCH", ["api", "cluster-state"], _query, body, state) do
     {:ok, report} = Protocol.Codec.decode(Protocol.ClusterReport, body)
 
-    ready = for %{sandbox: :ready, runner: :missing, id: id} <- report.runs, do: id
+    ready =
+      for %{sandbox: sandbox, runner: :missing, id: id} <- report.runs,
+          sandbox in [:ready, :none],
+          do: id
+
     {given, kept} = Enum.split_with(state.tokens, &(&1.run in ready))
 
     {{200, Protocol.Codec.encode(%Protocol.RunTokens{tokens: given})},

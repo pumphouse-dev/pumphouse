@@ -5,7 +5,13 @@ defmodule Pumphouse.GitHub do
   """
 
   @type repo :: %{id: integer(), name: String.t()}
-  @type file :: %{path: String.t(), patch: String.t() | nil}
+  @type file :: %{path: String.t(), sha: String.t() | nil, patch: String.t() | nil}
+  @typedoc "How a branch or commit differs from the commit where it left another one."
+  @type comparison :: %{
+          behind: non_neg_integer(),
+          merge_base: String.t(),
+          files: [file()] | :too_many
+        }
 
   @callback create_repo(name :: String.t(), description :: String.t()) ::
               {:ok, integer()} | {:error, term()}
@@ -17,8 +23,7 @@ defmodule Pumphouse.GitHub do
   @callback runner_token(repo()) ::
               {:ok, %{token: String.t(), expires_at: String.t()}} | {:error, term()}
   @callback branch_head(repo(), String.t()) :: {:ok, String.t() | nil} | {:error, term()}
-  @callback changed_files(repo(), String.t(), String.t()) ::
-              {:ok, [file()] | :too_many} | {:error, term()}
+  @callback compare(repo(), String.t(), String.t()) :: {:ok, comparison()} | {:error, term()}
   @callback read_file(repo(), String.t(), String.t()) ::
               {:ok, String.t() | nil} | {:error, term()}
   @callback open_pull(repo(), String.t(), String.t(), String.t()) ::
@@ -40,7 +45,7 @@ defmodule Pumphouse.GitHub do
   def delete_repo(id) when is_integer(id), do: client().delete_repo(id)
   def runner_token(repo), do: client().runner_token(repo)
   def branch_head(repo, branch), do: client().branch_head(repo, branch)
-  def changed_files(repo, from, to), do: client().changed_files(repo, from, to)
+  def compare(repo, base, head), do: client().compare(repo, base, head)
   def read_file(repo, path, commit), do: client().read_file(repo, path, commit)
   def open_pull(repo, branch, title, body), do: client().open_pull(repo, branch, title, body)
   def find_pull(repo, branch), do: client().find_pull(repo, branch)

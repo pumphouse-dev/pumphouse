@@ -32,9 +32,12 @@ defmodule Runner.Patch do
     end
   end
 
-  @doc "Checks the output of `git diff-tree -r -z --raw`. `read_blob` returns the content of a blob by its ID."
-  def check_tree(changes, %Run{} = run, read_blob)
-      when is_binary(changes) and is_function(read_blob, 1) do
+  @doc """
+  Checks the output of `git diff-tree -r -z --raw`. A run that resolves conflicts may change
+  only the files that have them. `read_blob` returns the content of a blob by its ID.
+  """
+  def check_tree(changes, %Run{} = run, conflicts, read_blob)
+      when is_binary(changes) and is_list(conflicts) and is_function(read_blob, 1) do
     entries = changes |> String.split(<<0>>, trim: true) |> Enum.chunk_every(2)
 
     if length(entries) > @max_files do
@@ -43,7 +46,7 @@ defmodule Runner.Patch do
       Enum.find_value(entries, :ok, fn [":" <> details, path] ->
         [_old_mode, mode, _old_id, id, _status] = String.split(details, " ")
 
-        case check_path(path, run) || check_mode(mode, path, id, read_blob) do
+        case check_path(path, run, conflicts) || check_mode(mode, path, id, read_blob) do
           nil -> nil
           reason -> {:refused, "#{inspect(path)}: #{reason}"}
         end
@@ -51,7 +54,7 @@ defmodule Runner.Patch do
     end
   end
 
-  defp check_path(path, run) do
+  defp check_path(path, run, conflicts) do
     parts = path |> String.downcase() |> String.split("/")
 
     cond do
@@ -67,7 +70,7 @@ defmodule Runner.Patch do
       match?([".github", "workflows" | _], parts) or parts == [".github"] ->
         "workflow files cannot be changed."
 
-      not allowed?(path, parts, run) ->
+      not allowed?(path, parts, run, conflicts) ->
         not_allowed(run)
 
       true ->
@@ -76,7 +79,7 @@ defmodule Runner.Patch do
   end
 
   # Before the build plan is approved, only the stage files up to the current stage can change.
-  defp allowed?(path, parts, %Run{stage: stage, change: change}) do
+  defp allowed?(path, parts, %Run{stage: stage, change: change}, conflicts) do
     files = Enum.map([:intent, :spec, :build], &"changes/#{change}/#{&1}.md")
 
     case stage do
@@ -84,8 +87,12 @@ defmodule Runner.Patch do
       :spec -> path in Enum.take(files, 2)
       :build -> path in files
       :code -> hd(parts) != "changes" or path in files
+      :conflicts -> path in conflicts
     end
   end
+
+  defp not_allowed(%Run{stage: :conflicts}),
+    do: "only the files that have conflicts can be edited."
 
   defp not_allowed(%Run{stage: :code, change: change}),
     do: "only this change's own stage files in changes/#{change}/ can be edited there."

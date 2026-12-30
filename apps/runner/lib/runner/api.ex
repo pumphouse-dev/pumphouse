@@ -64,8 +64,10 @@ defmodule Runner.Api do
     with :ok <- event(api, :pushed, commit), do: update(api, :running, pushed: commit)
   end
 
-  def finish(%__MODULE__{} = api, state, error, commit \\ nil),
-    do: update(api, state, error: error, pushed: commit)
+  def finish(%__MODULE__{} = api, result) when is_list(result), do: update(api, :finished, result)
+
+  def finish(%__MODULE__{} = api, state, error) when is_atom(state) and is_binary(error),
+    do: update(api, state, error: error)
 
   defp update(api, state, fields) do
     body = Codec.encode(struct!(%RunUpdate{state: state, events: [], costs: []}, fields))

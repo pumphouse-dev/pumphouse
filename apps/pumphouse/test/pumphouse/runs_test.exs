@@ -1,6 +1,7 @@
 defmodule Pumphouse.RunsTest do
   use Pumphouse.Case
   alias Pumphouse.{Changes, Projects, Runs}
+  alias Pumphouse.Changes.Branch
   alias Pumphouse.Runs.{Run, RunToken}
 
   defp update(fields),
@@ -223,7 +224,7 @@ defmodule Pumphouse.RunsTest do
     assert Changes.gates(change).intent == :closed
     repo = Projects.get("shop").github_repo_id
     commit = Fake.push(repo, "changes/0001", %{"changes/0001/intent.md" => "# Intent"})
-    {:ok, _} = Changes.branch_moved(change, commit)
+    {:ok, _} = Branch.moved(change, commit)
     assert Changes.gates(change).intent == :waiting
   end
 

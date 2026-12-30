@@ -19,7 +19,7 @@ defmodule Controller.RulesTest do
     }
 
     preview = %ClusterState.Preview{change: "0001", digest: @digest, health_path: "/"}
-    run = %ClusterState.Run{id: 1, project: "shop", change: "0001"}
+    run = %ClusterState.Run{id: 1, project: "shop", change: "0001", sandbox: true}
 
     %{
       config: config,

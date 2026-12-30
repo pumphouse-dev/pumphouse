@@ -1,7 +1,7 @@
 defmodule Pumphouse.CollisionsTest do
   use Pumphouse.Case
   alias Pumphouse.{Changes, Projects}
-  alias Pumphouse.Changes.Collisions
+  alias Pumphouse.Changes.{Branch, Collisions}
 
   defp plan(files),
     do: "# Build\n\n## Files\n\n" <> Enum.map_join(files, "\n", &"- `#{&1}`: why")
@@ -24,7 +24,7 @@ defmodule Pumphouse.CollisionsTest do
   defp push_files(project, change, files) do
     branch = "changes/" <> Pumphouse.Changes.Change.label(change)
     commit = Fake.push(project.github_repo_id, branch, files)
-    {:ok, _change} = Changes.branch_moved(change, commit)
+    {:ok, _change} = Branch.moved(change, commit)
     reload(change)
   end
 

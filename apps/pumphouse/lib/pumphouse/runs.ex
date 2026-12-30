@@ -3,7 +3,7 @@ defmodule Pumphouse.Runs do
   import Ecto.Query
   import Pumphouse.Accounts.Actor, only: [is_developer: 1]
   alias Pumphouse.Accounts.{Actor, Person}
-  alias Pumphouse.Changes.{Change, OpenPull}
+  alias Pumphouse.Changes.{Branch, Change}
   alias Pumphouse.{Changes, Config, Events, History, Projects, Repo, Secret}
   alias Pumphouse.Projects.{Limits, Project}
   alias Pumphouse.Runs.{Instruction, ModelCost, Record, Run, RunEvent, RunToken}
@@ -19,8 +19,11 @@ defmodule Pumphouse.Runs do
     Repo.one(from r in Run, where: r.change_id == ^id and r.state in ^Run.active_states())
   end
 
-  def latest(%Change{id: id}),
-    do: Repo.one(from r in Run, where: r.change_id == ^id, order_by: [desc: r.id], limit: 1)
+  def latest(%Change{id: id}) do
+    Repo.one(
+      from r in Run, where: r.change_id == ^id, order_by: [desc: r.id], limit: 1, preload: :person
+    )
+  end
 
   def list(%Change{id: id}),
     do:
@@ -42,9 +45,16 @@ defmodule Pumphouse.Runs do
         from c in ModelCost, where: c.run_id == ^id, select: coalesce(sum(c.microdollars), 0)
       )
 
-  @doc "Adds an instruction. An active run gets it directly, and the next run gets it otherwise."
+  @doc """
+  Adds an instruction. An active run gets it directly, if it has an agent that works on the
+  change. Otherwise, the instruction is held for the next run that does.
+  """
   def add_instruction(%Change{} = change, %Person{id: person_id}, text) when is_binary(text) do
-    run = active(change)
+    run =
+      case active(change) do
+        %Run{stage: :rebase} -> nil
+        run -> run
+      end
 
     Repo.insert!(%Instruction{
       change_id: change.id,
@@ -54,11 +64,32 @@ defmodule Pumphouse.Runs do
     })
   end
 
-  @doc "Queues a run for the change's current stage, unless one is already active."
-  def start(%Change{} = change, %Person{id: person_id}) do
+  defp held(change_id),
+    do: from(i in Instruction, where: i.change_id == ^change_id and is_nil(i.run_id))
+
+  @doc "The person who sent the latest instruction that no run has yet."
+  def held_by(%Change{id: id}) do
+    Repo.one(
+      from i in held(id),
+        join: p in assoc(i, :person),
+        order_by: [desc: i.id],
+        limit: 1,
+        select: p
+    )
+  end
+
+  @doc """
+  Queues the run that the change needs next, unless one is already active. Without a person,
+  the run counts as started by Pumphouse. `hold` leaves held instructions for a later run, and
+  `approved_commit` makes the person's Build approval depend on the rebase.
+  """
+  def start(%Change{} = change, person, options \\ []) do
+    person_id = person && person.id
+
     case active(change) do
       nil ->
-        stage = Changes.next_stage(change)
+        stage = next_kind(change)
+        approved_commit = options[:approved_commit]
 
         run =
           Repo.insert!(%Run{
@@ -66,20 +97,37 @@ defmodule Pumphouse.Runs do
             project_id: change.project_id,
             person_id: person_id,
             stage: stage,
-            state: :queued
+            state: :queued,
+            approver_id: approved_commit && person_id,
+            approved_commit: approved_commit
           })
 
-        Repo.update_all(
-          from(i in Instruction, where: i.change_id == ^change.id and is_nil(i.run_id)),
-          set: [run_id: run.id]
-        )
+        unless stage == :rebase or options[:hold],
+          do: Repo.update_all(held(change.id), set: [run_id: run.id])
 
-        if stage != :code, do: {:ok, _gates} = Changes.gate_event(change, {:started, stage})
+        if stage in [:intent, :spec, :build],
+          do: {:ok, _gates} = Changes.gate_event(change, {:started, stage})
+
         {:started, run}
 
       %Run{} = run ->
         {:active, run}
     end
+  end
+
+  # No other work starts until the branch is where it has to be.
+  defp next_kind(%Change{rebase: :needed}), do: :rebase
+  defp next_kind(%Change{rebase: :conflicts}), do: :conflicts
+  defp next_kind(%Change{rebase: nil} = change), do: Changes.next_stage(change)
+
+  @doc "Forgets the approval that a rebase would have counted, because the plan has to be looked at again."
+  def drop_approval(%Change{id: id}) do
+    Repo.update_all(
+      from(r in Run, where: r.change_id == ^id and r.state in ^Run.active_states()),
+      set: [approver_id: nil, approved_commit: nil]
+    )
+
+    :ok
   end
 
   def stop(%Actor{role: role, person: person}, %Run{id: id} = run) when is_developer(role) do
@@ -97,19 +145,19 @@ defmodule Pumphouse.Runs do
   def stop(%Actor{}, %Run{}), do: {:error, :forbidden}
 
   @doc "Ends a run that is still active. Its tokens stop working at once."
-  def finish(%Run{id: id}, state, error)
+  def finish(%Run{id: id}, state, error, options \\ [])
       when state in [:finished, :stopped, :interrupted, :over_budget, :failed] do
-    end_all(from(r in Run, where: r.id == ^id), state, error)
+    end_all(from(r in Run, where: r.id == ^id), state, error, options)
     :ok
   end
 
-  def end_all(query, state, error) do
+  def end_all(query, state, error, options \\ []) do
     active = from r in query, where: r.state in ^Run.active_states()
 
     {:ok, ended} =
       Repo.transact(fn ->
         runs = Repo.all(active)
-        for run <- runs, do: end_run(run, state, error)
+        for run <- runs, do: end_run(run, state, error, options)
         {:ok, runs}
       end)
 
@@ -121,44 +169,26 @@ defmodule Pumphouse.Runs do
     length(ended)
   end
 
-  defp end_run(run, state, error) do
+  defp end_run(run, state, error, options) do
     Repo.update_all(from(r in Run, where: r.id == ^run.id),
       set: [state: state, error: error, ended_at: DateTime.utc_now(), waiting_for: nil]
     )
 
     Repo.delete_all(from t in RunToken, where: t.run_id == ^run.id)
-    change = Repo.get!(Change, run.change_id)
-
-    Changes.offer(change)
-
-    if run.stage == :code and state == :finished and change.head_commit,
-      do: Oban.insert!(OpenPull.new(%{change_id: change.id}))
 
     # An instruction that arrived too late for this run goes to the next one.
-    late =
-      from i in Instruction,
-        where: i.run_id == ^run.id and is_nil(i.delivered_at),
-        preload: :person,
-        order_by: [desc: i.id]
+    Repo.update_all(
+      from(i in Instruction, where: i.run_id == ^run.id and is_nil(i.delivered_at)),
+      set: [run_id: nil]
+    )
 
-    if state == :finished do
-      case Repo.all(late) do
-        [] ->
-          :ok
+    change = Repo.get!(Change, run.change_id)
 
-        [%Instruction{person: person} | _] ->
-          Repo.update_all(
-            from(i in Instruction, where: i.run_id == ^run.id and is_nil(i.delivered_at)),
-            set: [run_id: nil]
-          )
-
-          start(change, person)
-      end
+    if state == :finished and run.stage in Run.unlimited() do
+      Changes.rebased(change, run, options[:conflicts] == true)
     else
-      Repo.update_all(
-        from(i in Instruction, where: i.run_id == ^run.id and is_nil(i.delivered_at)),
-        set: [run_id: nil]
-      )
+      Changes.offer(change)
+      if state == :finished, do: Changes.advance(change)
     end
   end
 
@@ -172,7 +202,8 @@ defmodule Pumphouse.Runs do
       busy =
         Repo.aggregate(
           from(r in Run,
-            where: r.project_id == ^run.project_id and r.state in [:starting, :running]
+            where: r.project_id == ^run.project_id and r.state in [:starting, :running],
+            where: r.stage not in ^Run.unlimited()
           ),
           :count
         )
@@ -183,10 +214,10 @@ defmodule Pumphouse.Runs do
         run.project.state != :active ->
           :ok
 
-        not Projects.budget_left?(run.project) ->
+        Run.sandbox?(run) and not Projects.budget_left?(run.project) ->
           finish(run, :over_budget, over_budget())
 
-        busy >= limit ->
+        run.stage not in Run.unlimited() and busy >= limit ->
           wait(
             run,
             "The project already has #{limit} active #{if limit == 1, do: "run", else: "runs"}."
@@ -327,7 +358,8 @@ defmodule Pumphouse.Runs do
              instructions,
              &%Protocol.Instruction{id: &1.id, author: &1.person.username, text: &1.text}
            ),
-         history: if(include_history?, do: Record.text(run))
+         history: if(include_history?, do: Record.text(run)),
+         findings: []
        }}
     end
   end
@@ -369,10 +401,11 @@ defmodule Pumphouse.Runs do
     with :ok <- if(update.pushed, do: pushed(run, update.pushed, @push_tries), else: :ok) do
       cond do
         update.state != :running ->
-          finish(run, update.state, update.error)
+          finish(run, update.state, update.error, conflicts: update.conflicts)
 
         # A push can reopen an earlier gate, and then this run has nothing more that it may do.
-        Changes.next_stage(run.change) != run.stage ->
+        run.stage in [:intent, :spec, :build, :code] and
+            Changes.next_stage(run.change) != run.stage ->
           finish(run, :finished, nil)
 
         true ->
@@ -392,7 +425,7 @@ defmodule Pumphouse.Runs do
 
       # Someone else may have pushed since.
       {:ok, head} when is_binary(head) ->
-        with {:ok, _change} <- Changes.branch_moved(run.change, head), do: :ok
+        with {:ok, _change} <- Branch.moved(run.change, head), do: :ok
 
       {:ok, nil} ->
         {:error, "the branch does not exist"}

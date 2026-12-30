@@ -344,7 +344,16 @@ defmodule Controller.Reconciler do
     end
   end
 
-  defp run(config, %ClusterState.Run{} = run, pods) when map_size(pods) == 0 do
+  defp run(_config, %ClusterState.Run{sandbox: false} = run, pods) do
+    %ClusterReport.Run{
+      id: run.id,
+      sandbox: :none,
+      runner: runner_state(pods),
+      waiting_for: Status.waiting_for(pods["runner"])
+    }
+  end
+
+  defp run(config, %ClusterState.Run{sandbox: true} = run, pods) when map_size(pods) == 0 do
     error =
       Enum.find_value(Run.rules(run) ++ [Run.sandbox(run, config)], fn object ->
         case Kube.apply(config, object) do
@@ -363,7 +372,7 @@ defmodule Controller.Reconciler do
     }
   end
 
-  defp run(_config, %ClusterState.Run{} = run, pods) do
+  defp run(_config, %ClusterState.Run{sandbox: true} = run, pods) do
     runner = runner_state(pods)
 
     # A sandbox that is gone while its runner is not was evicted.
@@ -382,19 +391,28 @@ defmodule Controller.Reconciler do
   end
 
   defp start_runner(config, desired, runs, %{run: id, token: token}) do
-    run = Enum.find(desired.runs, &(&1.id == id))
-    sandbox = runs[id]["sandbox"]
+    result =
+      case Enum.find(desired.runs, &(&1.id == id)) do
+        %ClusterState.Run{sandbox: false} = run ->
+          Kube.apply(config, Run.runner(run, nil, token, config))
 
-    with %ClusterState.Run{} <- run,
-         address when is_binary(address) <- sandbox["status"]["podIP"],
-         {:ok, _} <-
-           Kube.annotate_sandbox(config, Run.sandbox_name(id), "runner", "started"),
-         {:ok, _} <- Kube.apply(config, Run.runner(run, address, token, config)) do
-      :ok
-    else
-      {:error, reason} -> Logger.warning("The runner of run #{id} did not start: #{reason}")
-      nil -> Logger.warning("The sandbox of run #{id} is gone.")
-    end
+        %ClusterState.Run{sandbox: true} = run ->
+          start_paired_runner(config, run, runs[id]["sandbox"]["status"]["podIP"], token)
+
+        nil ->
+          {:error, "the app did not ask for it."}
+      end
+
+    with {:error, reason} <- result,
+         do: Logger.warning("The runner of run #{id} did not start: #{reason}")
+  end
+
+  defp start_paired_runner(_config, _run, nil, _token), do: {:error, "its sandbox is gone."}
+
+  defp start_paired_runner(config, run, address, token) when is_binary(address) do
+    with {:ok, _} <-
+           Kube.annotate_sandbox(config, Run.sandbox_name(run.id), "runner", "started"),
+         do: Kube.apply(config, Run.runner(run, address, token, config))
   end
 
   defp warn({:error, reason}), do: Logger.warning(reason)

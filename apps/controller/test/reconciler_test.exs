@@ -30,7 +30,8 @@ defmodule Controller.ReconcilerTest do
     struct!(defaults, fields)
   end
 
-  defp run(id \\ 1), do: %Run{id: id, project: "shop", change: "0001"}
+  defp run(id \\ 1, sandbox \\ true),
+    do: %Run{id: id, project: "shop", change: "0001", sandbox: sandbox}
 
   defp token(world, id \\ 1) do
     FakeWorld.put(world, :tokens, [
@@ -82,6 +83,30 @@ defmodule Controller.ReconcilerTest do
     Reconciler.reconcile(state)
     assert [] = for({:apply, {"Pod", _, _}} = write <- FakeWorld.writes(world), do: write)
     assert %{runs: [%{sandbox: :ready, runner: :running}]} = FakeWorld.report(world)
+  end
+
+  test "a run that needs no agent gets a runner alone, with nothing that it could reach",
+       %{world: world, state: state} do
+    want(world, runs: [run(1, false)])
+    state = Reconciler.reconcile(state)
+    assert FakeWorld.names(world, "Pod") == []
+    assert %{runs: [%{sandbox: :none, runner: :missing}]} = FakeWorld.report(world)
+
+    token(world)
+    state = Reconciler.reconcile(state)
+    assert FakeWorld.names(world, "Pod") == ["run-1-runner"]
+    assert FakeWorld.names(world, "NetworkPolicy") == []
+    runner = FakeWorld.object(world, "Pod", "runs", "run-1-runner")
+    refute inspect(runner) =~ "SANDBOX_URL"
+
+    ready(world, "run-1-runner")
+    state = Reconciler.reconcile(state)
+    assert %{runs: [%{sandbox: :none, runner: :running}]} = FakeWorld.report(world)
+
+    ended(world, "run-1-runner")
+    Reconciler.reconcile(state)
+    assert %{runs: [%{sandbox: :none, runner: :ended}]} = FakeWorld.report(world)
+    assert FakeWorld.names(world, "Pod") == ["run-1-runner"]
   end
 
   for app <- [:running, :stopped] do

@@ -16,8 +16,17 @@ defmodule Pumphouse.Runs.Run do
     belongs_to :change, Pumphouse.Changes.Change
     belongs_to :project, Pumphouse.Projects.Project
     belongs_to :person, Pumphouse.Accounts.Person
+    # A Build approval counts only once the rebase shows that main left the change's files alone.
+    belongs_to :approver, Pumphouse.Accounts.Person
+    field :approved_commit, :string
     timestamps()
   end
+
+  # A rebase replays commits that already exist, so it needs no agent and spends nothing.
+  def sandbox?(%__MODULE__{stage: stage}), do: stage != :rebase
+
+  @doc "The kinds of run that the limit on active runs neither counts nor holds up."
+  def unlimited, do: [:rebase, :conflicts]
 
   def active_states, do: @active
   def ended_states, do: @ended
