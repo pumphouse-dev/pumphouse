@@ -1,7 +1,7 @@
 defmodule PumphouseWeb do
   @moduledoc "What each kind of web module imports."
 
-  def static_paths, do: ~w(assets favicon.svg og.png)
+  def static_paths, do: ~w(assets favicon.svg apple-touch-icon.png og.png)
 
   def live_view do
     quote do

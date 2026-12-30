@@ -21,7 +21,7 @@ defmodule PumphouseWeb.Components do
     <a class="skip" href="#content">Skip to content</a>
     <header class="top">
       <nav aria-label="Breadcrumb">
-        <a class="brand" href="/projects"><span class="mark" aria-hidden="true"></span>Pumphouse</a>
+        <a class="brand" href="/projects"><.mark />Pumphouse</a>
         <span :for={{label, path} <- @crumbs} class="crumb"><.link navigate={path}>{label}</.link></span>
       </nav>
       <div class="who">
@@ -52,6 +52,17 @@ defmodule PumphouseWeb.Components do
   defp role_name(:owner), do: "Owner"
   defp role_name(:developer), do: "Developer"
   defp role_name(:viewer), do: "Viewer"
+
+  @doc "The logo, drawn like the favicon but without its background."
+  def mark(assigns) do
+    ~H"""
+    <svg class="mark" viewBox="3 1 26 29" aria-hidden="true">
+      <path d="M10.5 13v14M5.5 27h10" />
+      <circle cx="18" cy="12.5" r="7.5" />
+      <circle class="hub" cx="18" cy="12.5" r="1.9" />
+    </svg>
+    """
+  end
 
   attr :name, :string, required: true
 

@@ -8,7 +8,7 @@ defmodule PumphouseWeb.SessionHTML do
   def new(assigns) do
     ~H"""
     <main class="sign-in">
-      <h1><span class="mark" aria-hidden="true"></span>Pumphouse</h1>
+      <h1><.mark />Pumphouse</h1>
       <p class="muted">Steer agents through a shared software project, from intent to release.</p>
       <p :if={@error} class="error" role="alert"><.icon name="fail" /> {@error}</p>
       <p :if={@actor}><a class="button" href="/projects">Continue to projects</a></p>

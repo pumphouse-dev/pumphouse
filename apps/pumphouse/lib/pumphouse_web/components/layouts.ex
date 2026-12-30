@@ -21,6 +21,7 @@ defmodule PumphouseWeb.Layouts do
         <meta property="og:image" content={url(~p"/og.png")} />
         <meta name="twitter:card" content="summary_large_image" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="stylesheet" href="/assets/app.css" />
         <script defer src="/vendor/phoenix.min.js">
         </script>
