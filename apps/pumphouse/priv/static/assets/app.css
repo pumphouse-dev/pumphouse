@@ -121,7 +121,7 @@ textarea { resize: vertical; }
 .failure pre { max-height: 24rem; overflow: auto; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .agent { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; margin-bottom: 1.25rem; }
-.agent p { flex-basis: 100%; margin: 0; }
+.panel .agent p { flex-basis: 100%; max-width: none; margin: 0; }
 .log { list-style: none; border-top: 1px solid var(--line); }
 .log li { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 1rem; padding: 0.625rem 0; border-bottom: 1px solid var(--line); }
 .log .kind { color: var(--muted); font-size: 0.8125rem; line-height: 1.7; }
