@@ -85,7 +85,7 @@ textarea { resize: vertical; }
 .rows > li > a:first-child:hover { text-decoration: underline; }
 .rows code { color: var(--muted); }
 .grow { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
-.inbox + .inbox { margin-top: 2rem; }
+.inbox + .inbox { border-top: 0; }
 .inbox p { flex-basis: 100%; margin: 0; max-width: none; }
 .history time { color: var(--muted); font: 0.8125rem var(--mono); }
 .detail { display: block; color: var(--muted); white-space: pre-wrap; }
