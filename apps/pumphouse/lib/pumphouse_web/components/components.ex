@@ -485,6 +485,7 @@ defmodule PumphouseWeb.Components do
   end
 
   attr :changes, :list, required: true
+  attr :statuses, :map, required: true, doc: "What Pumphouse.Changes.Status says about each"
   attr :collisions, :map, required: true
   attr :project, :map, required: true
 
@@ -501,15 +502,60 @@ defmodule PumphouseWeb.Components do
         <.badge :if={change.state == :merged} tone={:good}>Merged</.badge>
         <.badge :if={change.state == :closing} tone={:busy}>Being closed</.badge>
         <.badge :if={change.state == :closed} tone={:muted}>Closed</.badge>
-        <.badge :if={gate = change.state == :open && waiting_gate(change)} tone={:action}>
-          {gate_name(gate)} needs a decision
-        </.badge>
+        <.status_badge :for={status <- Map.get(@statuses, change.number, [])} status={status} />
         <.badge :if={others = @collisions[change.number]} tone={:bad}>
           Overlaps {Enum.map_join(Enum.sort(Map.keys(others)), ", ", &Change.label/1)}
         </.badge>
         <.preview_badge :if={change.preview} preview={change.preview} />
       </li>
     </ul>
+    """
+  end
+
+  attr :status, :any, required: true
+
+  defp status_badge(%{status: {:run, run}} = assigns) do
+    assigns = assign(assigns, :run, run)
+
+    ~H"""
+    <.badge tone={run_tone(@run.state)}>
+      {stage_name(@run.stage)} {String.downcase(run_name(@run.state))}
+    </.badge>
+    """
+  end
+
+  defp status_badge(%{status: {:gate, gate}} = assigns) do
+    assigns = assign(assigns, :gate, gate)
+
+    ~H"""
+    <.badge tone={:action}>{gate_name(@gate)} needs a decision</.badge>
+    """
+  end
+
+  defp status_badge(%{status: {:failure, :ci}} = assigns) do
+    ~H"""
+    <.badge tone={:bad}>CI failed</.badge>
+    """
+  end
+
+  # The preview has its own badge.
+  defp status_badge(%{status: {:failure, :preview}} = assigns), do: ~H""
+
+  defp status_badge(%{status: :pull_closed} = assigns) do
+    ~H"""
+    <.badge tone={:muted}>Pull request closed</.badge>
+    """
+  end
+
+  defp status_badge(%{status: :approved} = assigns) do
+    ~H"""
+    <.badge tone={:busy}>Waiting to merge</.badge>
+    """
+  end
+
+  defp status_badge(%{status: :checks} = assigns) do
+    ~H"""
+    <.badge tone={:busy}>Waiting for checks</.badge>
     """
   end
 

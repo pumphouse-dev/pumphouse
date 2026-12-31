@@ -3,7 +3,7 @@ defmodule Pumphouse.Inbox do
   import Ecto.Query
   alias Pumphouse.Changes.{Change, Failure}
   alias Pumphouse.Releases.{Deployment, Release}
-  alias Pumphouse.Repo
+  alias Pumphouse.{Repo, Runs}
   alias Pumphouse.Runs.Run
 
   defmodule Item do
@@ -22,7 +22,7 @@ defmodule Pumphouse.Inbox do
           preload: [:gates, project: p]
       )
 
-    runs = latest_runs()
+    runs = Runs.latest_of(changes)
 
     changes
     |> Enum.map(fn change ->
@@ -65,17 +65,6 @@ defmodule Pumphouse.Inbox do
         order_by: r.id,
         preload: [project: p]
     )
-  end
-
-  defp latest_runs do
-    latest =
-      from r in Run,
-        join: c in assoc(r, :change),
-        where: c.state == :open,
-        group_by: r.change_id,
-        select: max(r.id)
-
-    Map.new(Repo.all(from r in Run, where: r.id in subquery(latest)), &{&1.change_id, &1})
   end
 
   # Someone who stopped a run already knows about it.

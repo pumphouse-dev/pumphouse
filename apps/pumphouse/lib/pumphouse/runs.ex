@@ -26,6 +26,13 @@ defmodule Pumphouse.Runs do
     )
   end
 
+  @doc "The latest run of each of the changes, by the change's ID."
+  def latest_of(changes) when is_list(changes) do
+    ids = for %Change{id: id} <- changes, do: id
+    latest = from r in Run, where: r.change_id in ^ids, group_by: r.change_id, select: max(r.id)
+    Map.new(Repo.all(from r in Run, where: r.id in subquery(latest)), &{&1.change_id, &1})
+  end
+
   def list(%Change{id: id}),
     do:
       Repo.all(from r in Run, where: r.change_id == ^id, order_by: [desc: r.id], preload: :person)
@@ -423,11 +430,12 @@ defmodule Pumphouse.Runs do
   end
 
   defp touch(run) do
-    if run.state == :starting, do: Events.change_changed(run.project_id, run.change_id)
-
     Repo.update_all(from(r in Run, where: r.id == ^run.id and r.state in [:starting, :running]),
       set: [state: :running, last_seen_at: DateTime.utc_now(), waiting_for: nil]
     )
+
+    # Pages read the new state as soon as they hear about it, so it has to be stored first.
+    if run.state == :starting, do: Events.change_changed(run.project_id, run.change_id)
 
     Repo.preload(Repo.get!(Run, run.id), :change)
   end

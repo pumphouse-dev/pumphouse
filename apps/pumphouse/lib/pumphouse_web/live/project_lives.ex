@@ -91,7 +91,7 @@ end
 defmodule PumphouseWeb.ProjectLive do
   use PumphouseWeb, :live_view
   alias Pumphouse.{Changes, Config, Events, Projects, Releases}
-  alias Pumphouse.Changes.Collisions
+  alias Pumphouse.Changes.{Collisions, Status}
   alias PumphouseWeb.Load
 
   def mount(%{"project" => name}, _session, socket) do
@@ -107,9 +107,12 @@ defmodule PumphouseWeb.ProjectLive do
         socket |> put_flash(:info, "The project was deleted.") |> push_navigate(to: ~p"/projects")
 
       project ->
+        changes = Changes.list(project)
+
         assign(socket,
           project: project,
-          changes: Changes.list(project),
+          changes: changes,
+          statuses: Status.of_all(changes),
           collisions: Collisions.in_project(project),
           sites:
             for(kind <- [:production, :staging], do: {kind, Releases.environment(project, kind)}),
@@ -186,7 +189,12 @@ defmodule PumphouseWeb.ProjectLive do
         </li>
       </ul>
       <h2>Changes</h2>
-      <.change_list changes={@changes} collisions={@collisions} project={@project} />
+      <.change_list
+        changes={@changes}
+        statuses={@statuses}
+        collisions={@collisions}
+        project={@project}
+      />
     </.page>
     """
   end
@@ -195,7 +203,7 @@ end
 defmodule PumphouseWeb.ChangesLive do
   use PumphouseWeb, :live_view
   alias Pumphouse.{Changes, Events}
-  alias Pumphouse.Changes.Collisions
+  alias Pumphouse.Changes.{Collisions, Status}
   alias PumphouseWeb.Load
 
   def mount(%{"project" => name}, _session, socket) do
@@ -206,8 +214,11 @@ defmodule PumphouseWeb.ChangesLive do
   end
 
   defp load(%{assigns: %{project: project}} = socket) do
+    changes = Changes.list(project)
+
     assign(socket,
-      changes: Changes.list(project),
+      changes: changes,
+      statuses: Status.of_all(changes),
       collisions: Collisions.in_project(project)
     )
   end
@@ -237,7 +248,12 @@ defmodule PumphouseWeb.ChangesLive do
         />
         <.public_notice />
       </section>
-      <.change_list changes={@changes} collisions={@collisions} project={@project} />
+      <.change_list
+        changes={@changes}
+        statuses={@statuses}
+        collisions={@collisions}
+        project={@project}
+      />
     </.page>
     """
   end
