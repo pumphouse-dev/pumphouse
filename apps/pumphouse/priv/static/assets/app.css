@@ -8,6 +8,8 @@
   --muted: #98a39d;
   --signal: #39ff88;
   --bad: #ff7a70;
+  --busy: #7cc4ff;
+  --good: #8fc7a6;
   --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
@@ -91,18 +93,20 @@ textarea { resize: vertical; }
 .badge { display: inline-flex; gap: 0.375rem; align-items: center; font-size: 0.875rem; color: var(--muted); white-space: nowrap; }
 .badge.action { color: var(--signal); }
 .badge.bad { color: var(--bad); }
-.badge.busy { color: var(--text); }
+.badge.good { color: var(--good); }
+.badge.busy, [role="status"] .icon.wait { color: var(--busy); }
 
 /* The five gates sit on one pipe. A valve is hollow until its gate is approved. */
 .gates { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); margin: 1.5rem 0 2rem; }
 .gates li { position: relative; padding-top: 1.75rem; display: grid; align-content: start; padding-right: 0.5rem; }
 .gates li::before { content: ""; position: absolute; top: 0.5rem; left: 0; right: 0; height: 2px; background: var(--line-strong); }
-.gates li.approved::before { background: var(--muted); }
+.gates li.approved::before { background: var(--good); }
 .valve { position: absolute; top: 0; left: 0; width: 1.125rem; height: 1.125rem; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--ground); }
-.gates .approved .valve { border-color: var(--muted); background: var(--muted); }
+.gates .approved .valve { border-color: var(--good); background: var(--good); }
 .gates .waiting .valve { border-color: var(--signal); box-shadow: inset 0 0 0 3px var(--ground); background: var(--signal); }
 .gates small { color: var(--muted); font-size: 0.8125rem; line-height: 1.4; }
 .gates .waiting small { color: var(--signal); }
+.gates .approved small { color: var(--good); }
 .gates a, .gates li > span:not(.valve) { font-weight: 500; justify-self: start; }
 
 .findings { list-style: none; display: grid; gap: 1.25rem; margin-bottom: 1.5rem; }
@@ -183,4 +187,7 @@ input[type="checkbox"]:not([type="hidden"]) { width: 1.125rem; height: 1.125rem;
 }
 @media (prefers-reduced-motion: no-preference) {
   .button, a { transition: background-color 0.12s, border-color 0.12s; }
+  /* Only the icon pulses, so the words stay readable. */
+  .badge.busy .icon, [role="status"] .icon.wait { animation: pulse 1.8s ease-in-out infinite; }
 }
+@keyframes pulse { 50% { opacity: 0.25; } }

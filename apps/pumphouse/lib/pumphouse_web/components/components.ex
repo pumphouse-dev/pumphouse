@@ -86,7 +86,7 @@ defmodule PumphouseWeb.Components do
     """
   end
 
-  attr :tone, :atom, values: [:muted, :action, :busy, :bad], required: true
+  attr :tone, :atom, values: [:muted, :good, :action, :busy, :bad], required: true
   slot :inner_block, required: true
 
   def badge(assigns) do
@@ -96,6 +96,7 @@ defmodule PumphouseWeb.Components do
   end
 
   defp badge_icon(:muted), do: "pass"
+  defp badge_icon(:good), do: "pass"
   defp badge_icon(:action), do: "live"
   defp badge_icon(:busy), do: "wait"
   defp badge_icon(:bad), do: "fail"
@@ -109,7 +110,8 @@ defmodule PumphouseWeb.Components do
   end
 
   defp run_tone(state) when state in [:queued, :starting, :running], do: :busy
-  defp run_tone(state) when state in [:finished, :stopped], do: :muted
+  defp run_tone(:finished), do: :good
+  defp run_tone(:stopped), do: :muted
   defp run_tone(state) when state in [:interrupted, :over_budget, :failed], do: :bad
 
   defp run_name(:queued), do: "Queued"
@@ -126,7 +128,7 @@ defmodule PumphouseWeb.Components do
   def project_badge(assigns) do
     ~H"""
     <.badge :if={@state == :creating} tone={:busy}>Creating</.badge>
-    <.badge :if={@state == :active} tone={:muted}>Ready</.badge>
+    <.badge :if={@state == :active} tone={:good}>Ready</.badge>
     <.badge :if={@state == :deleting} tone={:busy}>Being deleted</.badge>
     """
   end
@@ -139,7 +141,7 @@ defmodule PumphouseWeb.Components do
     <.badge :if={@preview.state == :pending and not @preview.asleep} tone={:busy}>
       Preview deploying
     </.badge>
-    <.badge :if={@preview.state == :healthy and not @preview.asleep} tone={:muted}>
+    <.badge :if={@preview.state == :healthy and not @preview.asleep} tone={:good}>
       Preview live
     </.badge>
     <.badge :if={@preview.state == :failed and not @preview.asleep} tone={:bad}>
@@ -157,7 +159,7 @@ defmodule PumphouseWeb.Components do
       {if @release.digest, do: "Being deployed to staging", else: "Building"}
     </.badge>
     <.badge :if={@release.state == :waiting} tone={:action}>Waiting</.badge>
-    <.badge :if={@release.state == :live} tone={:muted}>Live</.badge>
+    <.badge :if={@release.state == :live} tone={:good}>Live</.badge>
     <.badge :if={@release.state == :retired} tone={:muted}>Retired</.badge>
     <.badge :if={@release.state == :failed} tone={:bad}>Failed</.badge>
     """
@@ -173,7 +175,7 @@ defmodule PumphouseWeb.Components do
       <.badge :if={@site.state == :pending and not @site.asleep} tone={:busy}>
         {if @site.deployment.state == :running, do: "Being deployed", else: "Starting"}
       </.badge>
-      <.badge :if={@site.state == :healthy and not @site.asleep} tone={:muted}>Healthy</.badge>
+      <.badge :if={@site.state == :healthy and not @site.asleep} tone={:good}>Healthy</.badge>
       <.badge :if={@site.state == :failed and not @site.asleep} tone={:bad}>Not healthy</.badge>
     <% end %>
     """
@@ -240,7 +242,7 @@ defmodule PumphouseWeb.Components do
           </details>
         </span>
         <.badge :if={deployment.state == :running} tone={:busy}>In progress</.badge>
-        <.badge :if={deployment.state == :healthy} tone={:muted}>Healthy</.badge>
+        <.badge :if={deployment.state == :healthy} tone={:good}>Healthy</.badge>
         <.badge :if={deployment.state == :failed} tone={:bad}>Failed</.badge>
       </li>
     </ul>
@@ -257,7 +259,7 @@ defmodule PumphouseWeb.Components do
   def ci_badge(assigns) do
     ~H"""
     <.badge :if={@result.state == :running} tone={:busy}>CI running</.badge>
-    <.badge :if={@result.state == :passed} tone={:muted}>CI passed</.badge>
+    <.badge :if={@result.state == :passed} tone={:good}>CI passed</.badge>
     <.badge :if={@result.state in [:failed, :unreported]} tone={:bad}>CI failed</.badge>
     """
   end
@@ -397,7 +399,7 @@ defmodule PumphouseWeb.Components do
       <.badge tone={:busy}>Being merged</.badge>
     </p>
     <p :if={@change.state == :merged}>
-      <.badge tone={:muted}>Merged</.badge>
+      <.badge tone={:good}>Merged</.badge>
       Commit <code>{String.slice(@change.merged_commit, 0, 7)}</code> on main
     </p>
     <p :if={@change.merge_error} class="error">
@@ -496,7 +498,7 @@ defmodule PumphouseWeb.Components do
           <span class="grow"><.untrusted text={change.title} /></span>
         </.link>
         <.badge :if={change.state == :merging} tone={:busy}>Being merged</.badge>
-        <.badge :if={change.state == :merged} tone={:muted}>Merged</.badge>
+        <.badge :if={change.state == :merged} tone={:good}>Merged</.badge>
         <.badge :if={change.state == :closing} tone={:busy}>Being closed</.badge>
         <.badge :if={change.state == :closed} tone={:muted}>Closed</.badge>
         <.badge :if={gate = change.state == :open && waiting_gate(change)} tone={:action}>

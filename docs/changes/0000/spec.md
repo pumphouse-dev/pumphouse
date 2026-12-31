@@ -637,7 +637,7 @@ The domain registration, the Google Cloud projects, the GitHub organization with
 - Dark theme only: near-black background, thin borders, generous spacing, and little decoration.
 - Monospace type for IDs, commands, and logs. Sans-serif for everything else.
 - The highlight color is bright green, starting from `#39FF88`. It is reserved for primary actions and items waiting for a person.
-- Passed checks use a muted color. Failures use red and an icon, so color is never the only signal.
+- Work in progress uses blue, and its icon pulses slowly. Passed checks and healthy sites use a soft green that is duller than the highlight color. Anything inactive, such as a sleeping site, is gray. Failures use red. Every status has an icon and words, so color is never the only signal.
 - Text contrast meets WCAG AA. All actions work from the keyboard, and motion respects the reduced-motion setting.
 
 ## Expected monthly cost
