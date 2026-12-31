@@ -119,7 +119,9 @@ defmodule Controller.RulesTest do
       %{kind: "Service", metadata: %{name: "app", namespace: "app"}}
     ]
 
-    for object <- refused, do: assert({:error, "refused: " <> _} = Rules.check(object, config))
+    for object <- refused do
+      assert {:error, "The controller refused this because " <> _} = Rules.check(object, config)
+    end
 
     assert {:error, _} = Rules.check_delete("Namespace", nil, "app")
     assert {:error, _} = Rules.check_delete("ConfigMap", "edge", "routes")

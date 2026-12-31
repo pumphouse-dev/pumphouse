@@ -13,14 +13,19 @@ defmodule Controller.Status do
   def runner(%{"status" => %{"phase" => "Running"}}), do: :running
   def runner(%{}), do: :ended
 
-  @doc "Says why a pod has not started, so that a long wait does not look like a failure."
-  def waiting_for(nil), do: nil
+  @doc "Says why a run's pod has not started, so that a long wait does not look like a failure. People read it as it is."
+  def waiting_for(_role, nil), do: nil
 
-  def waiting_for(%{"status" => status}) do
+  def waiting_for(role, %{"status" => status}) when role in [:sandbox, :runner] do
     cond do
-      condition(status, "Ready") == "True" -> nil
-      condition(status, "PodScheduled") != "True" -> "a new node, which can take a few minutes"
-      true -> "its container to start"
+      condition(status, "Ready") == "True" ->
+        nil
+
+      condition(status, "PodScheduled") != "True" ->
+        "The #{role} is waiting for a new node, which can take a few minutes."
+
+      true ->
+        "The #{role}'s container is starting."
     end
   end
 

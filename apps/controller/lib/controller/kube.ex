@@ -25,14 +25,16 @@ defmodule Controller.Kube do
 
   @doc "Creates an object, or changes it to match. Applying the same object again changes nothing."
   def apply(%Config{} = config, %{kind: kind, metadata: %{name: name} = metadata} = object) do
-    with :ok <- Rules.check(object, config) do
-      call(
-        config,
-        :patch,
-        "#{path(kind, metadata[:namespace])}/#{name}?fieldManager=pumphouse&force=true",
-        "application/apply-patch+yaml",
-        object
-      )
+    with :ok <- Rules.check(object, config),
+         {:error, :not_found} <-
+           call(
+             config,
+             :patch,
+             "#{path(kind, metadata[:namespace])}/#{name}?fieldManager=pumphouse&force=true",
+             "application/apply-patch+yaml",
+             object
+           ) do
+      {:error, "Kubernetes: 404 The namespace of #{kind} #{name} does not exist."}
     end
   end
 

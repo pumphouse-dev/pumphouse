@@ -81,5 +81,5 @@ defmodule Controller.Rules do
     end
   end
 
-  defp refuse(reason), do: {:error, "refused: #{reason}"}
+  defp refuse(reason), do: {:error, "The controller refused this because #{reason}."}
 end

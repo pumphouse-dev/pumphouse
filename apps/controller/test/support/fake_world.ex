@@ -234,18 +234,11 @@ defmodule Controller.FakeWorld do
     if found = state.objects[key], do: {{200, found}, state}, else: {{404, %{}}, state}
   end
 
-  defp kube("PATCH", key, body, state) do
-    found = state.objects[key]
-    generation = (found["metadata"]["generation"] || 0) + 1
-    object = merge(found || %{"status" => %{}}, body)
-    object = put_in(object["metadata"]["generation"], generation)
-
-    {{200, object},
-     %{
-       state
-       | objects: Map.put(state.objects, key, object),
-         writes: [{:apply, key} | state.writes]
-     }}
+  defp kube("PATCH", {kind, _, _} = key, body, state) do
+    case List.keyfind(state.broken, kind, 0) do
+      {^kind, status, message} -> {{status, %{message: message}}, state}
+      nil -> store(key, body, state)
+    end
   end
 
   # Deleting a namespace takes everything in it.
@@ -272,5 +265,19 @@ defmodule Controller.FakeWorld do
       [name, value] -> labels[name] == value
       [name] -> Map.has_key?(labels, name)
     end
+  end
+
+  defp store(key, body, state) do
+    found = state.objects[key]
+    generation = (found["metadata"]["generation"] || 0) + 1
+    object = merge(found || %{"status" => %{}}, body)
+    object = put_in(object["metadata"]["generation"], generation)
+
+    {{200, object},
+     %{
+       state
+       | objects: Map.put(state.objects, key, object),
+         writes: [{:apply, key} | state.writes]
+     }}
   end
 end

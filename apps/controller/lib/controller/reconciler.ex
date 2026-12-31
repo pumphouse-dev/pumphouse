@@ -396,7 +396,7 @@ defmodule Controller.Reconciler do
       id: run.id,
       sandbox: :none,
       runner: runner_state(pods),
-      waiting_for: Status.waiting_for(pods["runner"])
+      waiting_for: Status.waiting_for(:runner, pods["runner"])
     }
   end
 
@@ -415,7 +415,8 @@ defmodule Controller.Reconciler do
       id: run.id,
       sandbox: :missing,
       runner: :missing,
-      waiting_for: error && String.slice("the cluster, which answered: #{error}", 0, 1000)
+      waiting_for:
+        error && String.slice("The cluster could not start the run yet. #{error}", 0, 1000)
     }
   end
 
@@ -433,7 +434,11 @@ defmodule Controller.Reconciler do
       id: run.id,
       sandbox: sandbox,
       runner: runner,
-      waiting_for: Status.waiting_for(pods["runner"] || pods["sandbox"])
+      waiting_for:
+        if(pods["runner"],
+          do: Status.waiting_for(:runner, pods["runner"]),
+          else: Status.waiting_for(:sandbox, pods["sandbox"])
+        )
     }
   end
 

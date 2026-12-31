@@ -86,6 +86,59 @@ defmodule Controller.ReconcilerTest do
     assert %{runs: [%{sandbox: :ready, runner: :running}]} = FakeWorld.report(world)
   end
 
+  test "a run says in full sentences which of its pods it is waiting for",
+       %{world: world, state: state} do
+    want(world, runs: [run()])
+    state = Reconciler.reconcile(state)
+
+    waiting_for = fn ->
+      Reconciler.reconcile(state)
+      hd(FakeWorld.report(world).runs).waiting_for
+    end
+
+    scheduled = fn name, status ->
+      FakeWorld.change(world, "Pod", "runs", name, %{
+        "status" => %{
+          "phase" => "Pending",
+          "conditions" => [%{"type" => "PodScheduled", "status" => status}]
+        }
+      })
+    end
+
+    scheduled.("run-1-sandbox", "False")
+
+    assert waiting_for.() ==
+             "The sandbox is waiting for a new node, which can take a few minutes."
+
+    scheduled.("run-1-sandbox", "True")
+    assert waiting_for.() == "The sandbox's container is starting."
+
+    ready(world, "run-1-sandbox")
+    token(world)
+    assert waiting_for.() == nil
+
+    scheduled.("run-1-runner", "False")
+    assert waiting_for.() == "The runner is waiting for a new node, which can take a few minutes."
+
+    scheduled.("run-1-runner", "True")
+    assert waiting_for.() == "The runner's container is starting."
+  end
+
+  test "a run says why the cluster did not start it", %{world: world, state: state} do
+    want(world, runs: [run()])
+
+    for {status, message, shown} <- [
+          {403, "The quota is used up.", "Kubernetes: 403 The quota is used up."},
+          {404, "missing", "Kubernetes: 404 The namespace of Pod run-1-sandbox does not exist."}
+        ] do
+      FakeWorld.put(world, :broken, [{"Pod", status, message}])
+      capture_log(fn -> Reconciler.reconcile(state) end)
+
+      assert hd(FakeWorld.report(world).runs).waiting_for ==
+               "The cluster could not start the run yet. #{shown}"
+    end
+  end
+
   test "a run that needs no agent gets a runner alone, with nothing that it could reach",
        %{world: world, state: state} do
     want(world, runs: [run(1, false)])
