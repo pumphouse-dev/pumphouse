@@ -38,6 +38,7 @@ defmodule Pumphouse.Changes.Branch do
         after_move = %{
           change
           | head_commit: commit,
+            title: title(intent) || change.title,
             base_commit: now.merge_base,
             intent_text: intent,
             spec_text: spec,
@@ -49,6 +50,11 @@ defmodule Pumphouse.Changes.Branch do
         store(change, after_move, events(change, after_move, rebase, now.files), now.files)
       end
     end
+  end
+
+  # Until the intent names the change, its title comes from the request.
+  defp title(intent) do
+    with title when is_binary(title) <- Plan.title(intent || ""), do: Change.fit_title(title)
   end
 
   # The branch was rebased if it now leaves main at another commit than before.
@@ -111,6 +117,7 @@ defmodule Pumphouse.Changes.Branch do
       now
       |> Map.take([
         :head_commit,
+        :title,
         :base_commit,
         :intent_text,
         :spec_text,

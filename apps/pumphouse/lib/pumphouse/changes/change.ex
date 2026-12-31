@@ -1,6 +1,9 @@
 defmodule Pumphouse.Changes.Change do
   use Pumphouse.Schema
 
+  # At this length, any title fits in Protocol.Run and in the title of a pull request on GitHub.
+  @max_title 120
+
   schema "changes" do
     field :number, :integer
     field :title, :string
@@ -33,6 +36,17 @@ defmodule Pumphouse.Changes.Change do
 
   def label(number) when is_integer(number),
     do: number |> Integer.to_string() |> String.pad_leading(4, "0")
+
+  @doc "Cuts a line to the length of a title."
+  def fit_title(line) when is_binary(line) do
+    line = String.trim(line)
+
+    # This counts code points, because one visible character can have any number of bytes.
+    case line |> String.codepoints() |> Enum.split(@max_title) do
+      {_all, []} -> line
+      {start, _rest} -> Enum.join(Enum.drop(start, -1)) <> "…"
+    end
+  end
 
   def branch(%__MODULE__{} = change), do: "changes/" <> label(change)
 

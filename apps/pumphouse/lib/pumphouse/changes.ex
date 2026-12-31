@@ -24,8 +24,6 @@ defmodule Pumphouse.Changes do
   @stages [:intent, :spec, :build]
   @gates Gates.names()
   @max_text 20_000
-  # At this length, any title fits in Protocol.Run and in the title of a pull request on GitHub.
-  @max_title 120
 
   def list(%Project{id: id}) do
     Repo.all(
@@ -67,7 +65,7 @@ defmodule Pumphouse.Changes do
             Repo.insert!(%Change{
               project_id: project.id,
               number: next - 1,
-              title: title(request),
+              title: request |> String.split("\n") |> hd() |> Change.fit_title(),
               state: :open
             })
 
@@ -94,16 +92,6 @@ defmodule Pumphouse.Changes do
     do: {:error, "The project is not ready yet."}
 
   def create(%Actor{}, %Project{}, _request), do: {:error, :forbidden}
-
-  # This counts code points, because one visible character can have any number of bytes.
-  defp title(request) do
-    line = request |> String.split("\n") |> hd() |> String.trim()
-
-    case line |> String.codepoints() |> Enum.split(@max_title) do
-      {_all, []} -> line
-      {start, _rest} -> Enum.join(Enum.drop(start, -1)) <> "…"
-    end
-  end
 
   def text(value, message) when is_binary(value) do
     trimmed = String.trim(value)

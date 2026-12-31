@@ -1,6 +1,19 @@
 defmodule Pumphouse.Changes.Plan do
   @moduledoc "Reads the few facts that Pumphouse needs from a project's files. The files are untrusted."
 
+  @doc "What an `intent.md` calls its change in the heading that it starts with, or nil."
+  def title(text) when is_binary(text) do
+    with [heading] <- Regex.run(~r/\A\s*#[ \t]+([^\r\n]+)/, text, capture: :all_but_first),
+         title when title != "" <-
+           heading
+           |> String.trim()
+           |> String.replace(~r/\Aintent(\s*:\s*|\s+[–—-]\s+|\z)/iu, "") do
+      title
+    else
+      _ -> nil
+    end
+  end
+
   @doc "The files that a `build.md` lists under its Files heading, each in backticks at the start of a list item."
   def files(text) when is_binary(text) do
     text

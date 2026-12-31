@@ -1,7 +1,7 @@
 defmodule Pumphouse.ChangesTest do
   use Pumphouse.Case
   alias Pumphouse.{Changes, Projects, Runs}
-  alias Pumphouse.Changes.Change
+  alias Pumphouse.Changes.{Change, Plan}
 
   test "a change goes from intent to a pull request, and code waits for the build plan" do
     project = project()
@@ -134,6 +134,41 @@ defmodule Pumphouse.ChangesTest do
     change(project, "Add a page")
     {:ok, _view, html} = live(viewer(), "/projects/shop/changes/0002")
     refute html =~ "request detail"
+  end
+
+  test "the intent's heading replaces the title that came from the request" do
+    project = project()
+    change = change(project, "Make a page that converts temperatures")
+    intent = &%{"changes/0001/intent.md" => &1}
+
+    change = agent_finishes(change, intent.("# Intent: Temperature converter\n\n## Problem\n"))
+    assert change.title == "Temperature converter"
+    {:ok, _view, html} = live(viewer(), "/projects/shop/changes/0001")
+    [_, heading] = Regex.run(~r/<h1>(.*?)<\/h1>/s, html)
+    assert heading =~ "Temperature converter"
+    assert html =~ "Make a page that converts temperatures"
+
+    Fake.push(project.github_repo_id, "changes/0001", intent.("# " <> String.duplicate("é", 121)))
+    Changes.enqueue_sync(change)
+    run_jobs()
+    change = reload(change)
+    assert change.title == String.duplicate("é", 119) <> "…"
+
+    # An intent without a name leaves the title alone.
+    Fake.push(project.github_repo_id, "changes/0001", intent.("# Intent\n"))
+    Changes.enqueue_sync(change)
+    run_jobs()
+    assert reload(change).intent_text == "# Intent\n"
+    assert reload(change).title == change.title
+  end
+
+  test "an intent names its change only in the heading that it starts with" do
+    assert Plan.title("\n# Temperature converter\r\n\nText") == "Temperature converter"
+    assert Plan.title("# Intent - Temperature converter") == "Temperature converter"
+    assert Plan.title("# Intent-based routing") == "Intent-based routing"
+
+    for text <- ["", "# ", "# intent", "# Intent:", "Text\n# Late", "## Problem"],
+        do: assert(Plan.title(text) == nil)
   end
 
   test "a title is cut to a length that a runner accepts, whatever its characters" do
