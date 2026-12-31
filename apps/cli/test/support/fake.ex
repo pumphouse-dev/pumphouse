@@ -25,6 +25,8 @@ defmodule Cli.Fake do
           unhealthy: %{},
           projects: %{},
           failures: 0,
+          # How many requests the app fails to answer once the controller is running.
+          unanswered: 0,
           replicas: %{
             "app" => 1,
             "edge" => 1,
@@ -113,6 +115,10 @@ defmodule Cli.Fake do
 
   defp answer("app", _method, _path, _body, %{app: app} = state) when app != :healthy,
     do: {{500, %{}}, state}
+
+  defp answer("app", "GET", _, _, %{unanswered: n, replicas: %{"controller" => 1}} = state)
+       when n > 0,
+       do: {{500, %{}}, %{state | unanswered: n - 1}}
 
   defp answer("app", "PATCH", ["api", "installation"], body, state) do
     event =

@@ -135,6 +135,10 @@ defmodule Cli.Switch do
           do: sites(world, checks - 1),
           else: {:ok, installation}
 
+      # One request that fails while everything starts says little about the app.
+      {:error, _reason} when checks > 1 ->
+        sites(world, checks - 1)
+
       {:error, reason} ->
         {:error, reason}
     end

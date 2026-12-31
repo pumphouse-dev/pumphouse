@@ -105,6 +105,22 @@ defmodule Cli.SwitchTest do
     assert Fake.get(fake).setting == "online"
   end
 
+  test "the app can miss a few requests while the sites start" do
+    {fake, world} = Fake.world(setting: "offline", replicas: %{}, unanswered: 3)
+    assert Switch.online(world, false) == :ok
+    assert Fake.get(fake).unanswered == 0
+    assert Fake.get(fake).setting == "online"
+  end
+
+  test "an app that stops answering while the sites start keeps the page up" do
+    {fake, world} = Fake.world(setting: "offline", replicas: %{}, unanswered: 1000)
+    assert {:error, reason} = Switch.online(world, false)
+    assert reason =~ "still up" and reason =~ "The app answered 500."
+    assert Fake.get(fake).setting == "offline"
+    waits = for {:sleep, 10_000} <- Fake.log(fake), do: 10_000
+    assert Enum.sum(waits) == 600_000
+  end
+
   test "without a cluster, only FORCE=1 removes the page" do
     {fake, world} = Fake.world(setting: "offline", cluster: false)
     assert {:error, _} = Switch.online(world, false)
