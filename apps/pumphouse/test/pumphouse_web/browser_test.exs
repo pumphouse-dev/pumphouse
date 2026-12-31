@@ -163,8 +163,12 @@ defmodule PumphouseWeb.BrowserTest do
     :ok = Changes.comment(actor(), change, "Look at **this**")
     run = Runs.latest(change)
 
+    request =
+      String.duplicate("Show every order that is late. ", 20) <>
+        "\n\nSee https://example.com/#{String.duplicate("a", 200)}"
+
     intent =
-      agent_finishes(change(project, "Waits for its intent"), %{
+      agent_finishes(change(project, request), %{
         "changes/0003/intent.md" => "# Intent\n\n| One | Two |\n| --- | --- |\n| `1` | 2 |\n"
       })
 

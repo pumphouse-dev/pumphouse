@@ -87,6 +87,7 @@ textarea { resize: vertical; }
 .history > li { align-items: baseline; }
 .history time { color: var(--muted); font: 0.8125rem var(--mono); }
 .detail { display: block; color: var(--muted); white-space: pre-wrap; }
+.request { overflow-wrap: anywhere; }
 .badge { display: inline-flex; gap: 0.375rem; align-items: center; font-size: 0.875rem; color: var(--muted); white-space: nowrap; }
 .badge.action { color: var(--signal); }
 .badge.bad { color: var(--bad); }

@@ -113,6 +113,37 @@ defmodule Pumphouse.ChangesTest do
     assert history =~ "rejected the intent"
   end
 
+  test "a long title is shown in full on the change's page" do
+    request = "Add " <> String.duplicate("many ", 22) <> "pages"
+    change = change(project(), request <> "\nMore details")
+    assert change.title == request
+    {:ok, _view, html} = live(viewer(), "/projects/shop/changes/0001")
+    [_, heading] = Regex.run(~r/<h1>(.*?)<\/h1>/s, html)
+    assert heading =~ request
+  end
+
+  test "a change's page shows the whole request when the title leaves some of it out" do
+    project = project()
+    request = String.duplicate("word ", 150) <> "end\n\n<b>More</b> details"
+    change = change(project, request)
+    :ok = Changes.instruct(actor(), change, "Something else")
+    {:ok, _view, html} = live(viewer(), "/projects/shop/changes/0001")
+    [_, shown] = Regex.run(~r/<p class="request detail">(.*?)<\/p>/s, html)
+    assert shown == String.replace(request, ["<", ">"], &%{"<" => "&lt;", ">" => "&gt;"}[&1])
+
+    change(project, "Add a page")
+    {:ok, _view, html} = live(viewer(), "/projects/shop/changes/0002")
+    refute html =~ "request detail"
+  end
+
+  test "a title is cut to a length that a runner accepts, whatever its characters" do
+    project = project()
+    assert change(project, String.duplicate("a", 120)).title == String.duplicate("a", 120)
+    change = change(project, String.duplicate("😀", 121))
+    assert change.title == String.duplicate("😀", 119) <> "…"
+    assert byte_size(change.title) <= 500
+  end
+
   test "viewers cannot do anything" do
     project = project()
     change = change(project)

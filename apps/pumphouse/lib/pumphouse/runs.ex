@@ -40,6 +40,17 @@ defmodule Pumphouse.Runs do
   def instructions(%Run{id: id}),
     do: Repo.all(from i in Instruction, where: i.run_id == ^id, order_by: i.id, preload: :person)
 
+  @doc "What the person who created a change asked for, which is its first instruction."
+  def request(%Change{id: id}) do
+    Repo.one!(
+      from i in Instruction,
+        where: i.change_id == ^id,
+        order_by: i.id,
+        limit: 1,
+        select: i.text
+    )
+  end
+
   def cost(%Run{id: id}),
     do:
       Repo.one(

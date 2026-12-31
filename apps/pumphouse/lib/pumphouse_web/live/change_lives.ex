@@ -18,6 +18,7 @@ defmodule PumphouseWeb.ChangeLive do
       project: change.project,
       gate: if(change.state == :open, do: Change.waiting_gate(change)),
       runs: Runs.list(change),
+      request: Runs.request(change),
       waiting: Runs.waiting_instructions(change),
       ci: CI.result(change),
       failure: Failure.of(change),
@@ -73,6 +74,9 @@ defmodule PumphouseWeb.ChangeLive do
       <div class="title">
         <h1><code>{Change.label(@change)}</code> <.untrusted text={@change.title} /></h1>
       </div>
+      <section :if={@request != @change.title} aria-label="Request">
+        <p class="request detail"><.untrusted text={@request} /></p>
+      </section>
       <.gates change={@change} />
       <.change_state change={@change} />
       <p :if={@release}>
