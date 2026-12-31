@@ -139,6 +139,11 @@ defmodule PumphouseWeb.RunLive do
         Started by {if @run.person, do: @run.person.username, else: "Pumphouse"} at
         <.time at={@run.inserted_at} />. It has cost {money(@cost)}.
       </p>
+      <section :if={@can_act and @change.state == :open} class="panel">
+        <.write_box id="instruct" event="instruct" label="Tell the agent something" button="Send" />
+        <.public_notice />
+        <.instructions :if={@waiting != []} instructions={@waiting} />
+      </section>
       <section :if={@instructions != []}>
         <h2>Instructions</h2>
         <.instructions instructions={@instructions} />
@@ -152,11 +157,6 @@ defmodule PumphouseWeb.RunLive do
           </li>
         </ol>
       </div>
-      <section :if={@can_act and @change.state == :open} class="panel">
-        <.instructions :if={@waiting != []} instructions={@waiting} />
-        <.write_box id="instruct" event="instruct" label="Tell the agent something" button="Send" />
-        <.public_notice />
-      </section>
     </.page>
     """
   end

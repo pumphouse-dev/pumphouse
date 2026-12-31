@@ -91,6 +91,11 @@ defmodule PumphouseWeb.ReleaseLive do
         <h1>Release {@release.number}</h1>
         <.release_badge release={@release} />
       </div>
+      <nav class="tabs" aria-label="Release">
+        <.link navigate={~p"/projects/#{@project.name}/releases/#{@release.number}/approvals"}>Approvals</.link>
+        <.link navigate={~p"/projects/#{@project.name}/environments/staging"}>Staging</.link>
+        <.link navigate={~p"/projects/#{@project.name}/environments/production"}>Production</.link>
+      </nav>
       <p :if={@release.state == :waiting and @busy} class="muted" role="status">{@busy}</p>
       <p :if={@release.state == :waiting and @busy == nil} class="next">
         <.link
@@ -100,16 +105,16 @@ defmodule PumphouseWeb.ReleaseLive do
       </p>
       <div :if={@release.state == :failed} class="failure">
         <p class="error"><.icon name="fail" /> {failure_name(@release.failure)}</p>
-        <details :if={error = error(@release, @result)} open>
-          <summary>Error</summary>
-          <pre><.untrusted text={error} terminal /></pre>
-        </details>
         <div :if={@can_act and @retry in [:deploy, :rebuild]} class="actions">
           <button class="button primary" phx-click="retry" phx-disable-with="Starting">
             {if @retry == :deploy, do: "Deploy to staging again", else: "Build it again"}
           </button>
         </div>
         <p :if={match?({:error, _}, @retry)} class="muted">{elem(@retry, 1)}</p>
+        <details :if={error = error(@release, @result)} open>
+          <summary>Error</summary>
+          <pre><.untrusted text={error} terminal /></pre>
+        </details>
       </div>
       <section>
         <h2>
@@ -149,11 +154,6 @@ defmodule PumphouseWeb.ReleaseLive do
         <h2>Deployments</h2>
         <.deployments deployments={@deployments} project={@project} />
       </section>
-      <nav class="tabs" aria-label="Release">
-        <.link navigate={~p"/projects/#{@project.name}/releases/#{@release.number}/approvals"}>Approvals</.link>
-        <.link navigate={~p"/projects/#{@project.name}/environments/staging"}>Staging</.link>
-        <.link navigate={~p"/projects/#{@project.name}/environments/production"}>Production</.link>
-      </nav>
     </.page>
     """
   end
@@ -335,6 +335,10 @@ defmodule PumphouseWeb.EnvironmentLive do
         <h1>{environment_name(@kind)}</h1>
         <.site_badge site={@site} />
       </div>
+      <nav class="tabs" aria-label="Environment">
+        <.link navigate={~p"/projects/#{@project.name}/environments/#{@kind}/deployments"}>All deployments</.link>
+        <.link navigate={~p"/projects/#{@project.name}/releases"}>Releases</.link>
+      </nav>
       <p :if={@deploying} role="status">
         <.icon name="wait" /> Release {@deploying.release.number} is being deployed. The site keeps
         running what it had until the new release is healthy.
@@ -355,16 +359,6 @@ defmodule PumphouseWeb.EnvironmentLive do
           Open {@host}
         </a>
       </p>
-      <pre :if={@site && @site.error} class="error"><.untrusted text={@site.error} terminal /></pre>
-      <section :if={@last && @last.state == :failed} class="failure">
-        <p class="error">
-          <.icon name="fail" /> The last deployment, of release {@last.release.number}, failed.
-        </p>
-        <details :if={@last.error} open>
-          <summary>Error</summary>
-          <pre><.untrusted text={@last.error} terminal /></pre>
-        </details>
-      </section>
       <section :if={@kind == :production} class="panel" aria-label="Rollback">
         <h2>Roll back</h2>
         <%= case @target do %>
@@ -389,10 +383,16 @@ defmodule PumphouseWeb.EnvironmentLive do
             <p id="rollback-help" class="muted">{reason}</p>
         <% end %>
       </section>
-      <nav class="tabs" aria-label="Environment">
-        <.link navigate={~p"/projects/#{@project.name}/environments/#{@kind}/deployments"}>All deployments</.link>
-        <.link navigate={~p"/projects/#{@project.name}/releases"}>Releases</.link>
-      </nav>
+      <pre :if={@site && @site.error} class="error"><.untrusted text={@site.error} terminal /></pre>
+      <section :if={@last && @last.state == :failed} class="failure">
+        <p class="error">
+          <.icon name="fail" /> The last deployment, of release {@last.release.number}, failed.
+        </p>
+        <details :if={@last.error} open>
+          <summary>Error</summary>
+          <pre><.untrusted text={@last.error} terminal /></pre>
+        </details>
+      </section>
     </.page>
     """
   end

@@ -273,10 +273,6 @@ defmodule PumphouseWeb.Components do
     ~H"""
     <div class="failure">
       <p class="error"><.icon name="fail" /> {failure_name(@failure.kind)}</p>
-      <details open>
-        <summary>Error</summary>
-        <pre><.untrusted text={@failure.error} terminal /></pre>
-      </details>
       <div :if={@can_act} class="actions">
         <button
           class="button primary"
@@ -292,6 +288,10 @@ defmodule PumphouseWeb.Components do
           phx-disable-with="Starting"
         >Run CI again</button>
       </div>
+      <details open>
+        <summary>Error</summary>
+        <pre><.untrusted text={@failure.error} terminal /></pre>
+      </details>
     </div>
     """
   end
@@ -580,6 +580,21 @@ defmodule PumphouseWeb.Components do
 
   attr :text, :string, required: true
 
+  @doc "Warns that the `markdown` component hides some of a file's words. It goes above the controls that decide on the file."
+  def hidden_words(assigns) do
+    {_html, hides_words?} = Markdown.render(assigns.text)
+    assigns = assign(assigns, hides_words?: hides_words?)
+
+    ~H"""
+    <p :if={@hides_words?} class="error">
+      <.icon name="fail" />
+      Some text in this file is not visible below. Read the source at the end of the page before you decide.
+    </p>
+    """
+  end
+
+  attr :text, :string, required: true
+
   @doc "Untrusted Markdown. If rendering it hides any words, its source is shown as well."
   def markdown(assigns) do
     {html, hides_words?} = Markdown.render(assigns.text)
@@ -587,14 +602,22 @@ defmodule PumphouseWeb.Components do
 
     ~H"""
     <article class="markdown">{@html}</article>
-    <p :if={@hides_words?} class="error">
-      <.icon name="fail" />
-      Some text in this file is not visible above. Read the source before you decide.
-    </p>
     <details open={@hides_words?} class="source">
       <summary>Source</summary>
       <pre><.untrusted text={@text} /></pre>
     </details>
+    """
+  end
+
+  attr :change, :map, required: true
+
+  @doc "Warns that the page cannot list every file. It goes above the controls that decide on the change."
+  def files_incomplete(assigns) do
+    ~H"""
+    <p :if={@change.files_incomplete} class="error">
+      <.icon name="fail" />
+      This change is too large for GitHub to list all of its files. Look at the pull request on GitHub before you decide.
+    </p>
     """
   end
 
@@ -609,10 +632,6 @@ defmodule PumphouseWeb.Components do
       )
 
     ~H"""
-    <p :if={@change.files_incomplete} class="error">
-      <.icon name="fail" />
-      This change is too large for GitHub to list all of its files. Look at the pull request on GitHub before you decide.
-    </p>
     <div :if={@unplanned != []} class="aid">
       <h3>Changed files that the plan does not list</h3>
       <ul>

@@ -74,6 +74,14 @@ defmodule PumphouseWeb.ChangeLive do
       <div class="title">
         <h1><code>{Change.label(@change)}</code> <.untrusted text={@change.title} /></h1>
       </div>
+      <nav class="tabs" aria-label="Change">
+        <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/runs"}>All runs</.link>
+        <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/reviews"}>Reviews</.link>
+        <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/approvals"}>Approvals</.link>
+        <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/comments"}>
+          Comments ({length(@comments)})
+        </.link>
+      </nav>
       <section :if={@request != @change.title} aria-label="Request">
         <p class="request detail"><.untrusted text={@request} /></p>
       </section>
@@ -90,10 +98,8 @@ defmodule PumphouseWeb.ChangeLive do
       <p :if={@gate == :pull_request} class="next">
         <a class="button primary" href="#pull-request">{review_label(@gate)}</a>
       </p>
-      <.collisions collisions={@collisions} project={@project} />
       <section class="panel" aria-label="Agent">
         <.agent run={List.first(@runs)} change={@change} project={@project} can_act={@can_act} />
-        <.instructions :if={@waiting != []} instructions={@waiting} />
         <.write_box
           :if={@can_act and @change.state == :open}
           id="instruct"
@@ -102,7 +108,22 @@ defmodule PumphouseWeb.ChangeLive do
           button="Send"
         />
         <.public_notice :if={@can_act and @change.state == :open} />
+        <.instructions :if={@waiting != []} instructions={@waiting} />
       </section>
+      <details :if={@can_act and @change.state == :open} class="closing">
+        <summary>Close this change</summary>
+        <form id="close" phx-submit="close" class="write">
+          <p>
+            This stops the agent, closes the pull request, and removes the preview. A closed change cannot be reopened, but everyone can still read it.
+          </p>
+          <label class="check">
+            <input type="checkbox" name="confirm" value={Change.label(@change)} required />
+            Close {Change.label(@change)} without merging it
+          </label>
+          <button class="button destructive" type="submit" phx-disable-with="Closing">Close the change</button>
+        </form>
+      </details>
+      <.collisions collisions={@collisions} project={@project} />
       <section :if={@change.pull_number || @ci || @change.preview}>
         <h2>Checks and preview</h2>
         <.failure :if={@failure} failure={@failure} change={@change} can_act={@can_act} />
@@ -138,13 +159,14 @@ defmodule PumphouseWeb.ChangeLive do
       <section :if={@change.pull_state == :open} id="pull-request">
         <h2>Review</h2>
         <.missing checks={@missing} />
-        <.findings :if={@review} findings={@review.findings} />
-        <.aids change={@change} />
+        <.files_incomplete change={@change} />
         <.decide
           :if={@can_act and @gate == :pull_request}
           commit={@change.head_commit}
           label="Approve the pull request"
         />
+        <.findings :if={@review} findings={@review.findings} />
+        <.aids change={@change} />
       </section>
       <section>
         <h2>Files</h2>
@@ -153,27 +175,6 @@ defmodule PumphouseWeb.ChangeLive do
         </p>
         <.diff change={@change} />
       </section>
-      <nav class="tabs" aria-label="Change">
-        <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/runs"}>All runs</.link>
-        <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/reviews"}>Reviews</.link>
-        <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/approvals"}>Approvals</.link>
-        <.link navigate={~p"/projects/#{@project.name}/changes/#{Change.label(@change)}/comments"}>
-          Comments ({length(@comments)})
-        </.link>
-      </nav>
-      <details :if={@can_act and @change.state == :open} class="closing">
-        <summary>Close this change</summary>
-        <form id="close" phx-submit="close" class="write">
-          <p>
-            This stops the agent, closes the pull request, and removes the preview. A closed change cannot be reopened, but everyone can still read it.
-          </p>
-          <label class="check">
-            <input type="checkbox" name="confirm" value={Change.label(@change)} required />
-            Close {Change.label(@change)} without merging it
-          </label>
-          <button class="button destructive" type="submit" phx-disable-with="Closing">Close the change</button>
-        </form>
-      </details>
     </.page>
     """
   end
@@ -261,9 +262,7 @@ defmodule PumphouseWeb.StageLive do
     >
       <h1>{gate_name(@stage)}</h1>
       <.gates change={@change} />
-      <.collisions collisions={@collisions} project={@project} />
-      <p :if={!@text} class="muted">The agent has not written this file yet.</p>
-      <.markdown :if={@text} text={@text} />
+      <.hidden_words :if={@text} text={@text} />
       <p :if={@change.head_commit} class="muted">
         At commit <code>{String.slice(@change.head_commit, 0, 7)}</code>
       </p>
@@ -275,6 +274,9 @@ defmodule PumphouseWeb.StageLive do
       <p :if={@change.state == :open and @gate == :waiting and @running} class="muted">
         The agent is working on this change. You can decide once it finishes.
       </p>
+      <.collisions collisions={@collisions} project={@project} />
+      <p :if={!@text} class="muted">The agent has not written this file yet.</p>
+      <.markdown :if={@text} text={@text} />
     </.page>
     """
   end
