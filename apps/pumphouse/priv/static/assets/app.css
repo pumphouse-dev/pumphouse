@@ -99,10 +99,11 @@ textarea { resize: vertical; }
 .badge.busy, [role="status"] .icon.wait { color: var(--busy); }
 
 /* The five gates sit on one pipe. A valve is hollow until its gate is approved. */
-.gates { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); margin: 1.5rem 0 2rem; }
+.gates { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr) minmax(7.5rem, auto); margin: 1.5rem 0 2rem; }
 .gates li { position: relative; padding-top: 1.75rem; display: grid; align-content: start; padding-right: 0.5rem; }
 .gates li::before { content: ""; position: absolute; top: 0.5rem; left: 0; right: 0; height: 2px; background: var(--line-strong); }
 .gates li.approved::before { background: var(--good); }
+.gates li:last-child::before { display: none; }
 .valve { position: absolute; top: 0; left: 0; width: 1.125rem; height: 1.125rem; border: 2px solid var(--line-strong); border-radius: 50%; background: var(--ground); }
 .gates .approved .valve { border-color: var(--good); background: var(--good); }
 .gates .waiting .valve { border-color: var(--signal); box-shadow: inset 0 0 0 3px var(--ground); background: var(--signal); }
@@ -183,7 +184,6 @@ input[type="checkbox"]:not([type="hidden"]) { width: 1.125rem; height: 1.125rem;
   .gates { grid-template-columns: 1fr; gap: 0.75rem; }
   .gates li { padding: 0 0 0 2rem; }
   .gates li::before { left: 0.5rem; right: auto; top: 0; bottom: -0.75rem; width: 2px; height: auto; }
-  .gates li:last-child::before { display: none; }
   .log li { grid-template-columns: 1fr; gap: 0.125rem; }
   .inbox > li > a:first-child { flex-basis: 100%; flex-wrap: wrap; }
   main { padding: 1.5rem 1rem 4rem; }
