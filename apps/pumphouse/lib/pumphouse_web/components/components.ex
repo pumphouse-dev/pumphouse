@@ -517,7 +517,7 @@ defmodule PumphouseWeb.Components do
   def public_notice(assigns) do
     ~H"""
     <p class="notice muted">
-      This is public. Anyone can read intents, specs, and builds on GitHub, and anyone can open previews and staging sites. Viewers can see comments and run history.
+      This is public. Anyone can read intents, specs, and builds on GitHub, and anyone can open previews and staging sites. Pumphouse viewers can see comments and run history.
     </p>
     """
   end
