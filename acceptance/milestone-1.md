@@ -7,7 +7,7 @@ You need the owner's GitHub account, and a terminal in this repo with `.envrc` l
 ## Sign in
 
 1. Open `https://app.<domain>` in a private window. You see the sign-in page, not a project.
-2. Pass the captcha and look around as a viewer. There are no buttons to create, instruct, or approve. Sign out.
+2. Pass the captcha and look around as a viewer. There are no buttons to create, instruct, or approve.
 3. Sign in with GitHub as the owner. No captcha or invitation is needed, and **New project** appears.
 
 ## Create two projects

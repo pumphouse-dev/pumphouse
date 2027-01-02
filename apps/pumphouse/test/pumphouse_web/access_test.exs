@@ -301,8 +301,11 @@ defmodule PumphouseWeb.AccessTest do
 
     refute String.downcase(cookie) =~ "domain="
 
-    assert conn |> recycle_worker() |> get("/projects") |> html_response(200) |> header_role() ==
-             :viewer
+    page = conn |> recycle_worker() |> get("/projects") |> html_response(200)
+    assert header_role(page) == :viewer
+    assert page =~ "Sign in"
+    refute page =~ "Sign out"
+    assert html_response(get(signed_in(9, "sam"), "/projects"), 200) =~ "Sign out"
   end
 
   test "a session cookie without the prefix is ignored" do

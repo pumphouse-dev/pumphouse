@@ -31,10 +31,10 @@ defmodule PumphouseWeb.Components do
         <span :if={@actor.person}>{@actor.person.username}</span>
         <span :if={@actor.role == :owner} class="muted">Owner</span>
         <a :if={!@actor.person} href="/session">Sign in</a>
-        <form action="/api/session" method="post">
+        <form :if={@actor.person} action="/api/session" method="post">
           <input type="hidden" name="_method" value="delete" />
           <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
-          <button class="quiet" type="submit">{if @actor.person, do: "Sign out", else: "End session"}</button>
+          <button class="quiet" type="submit">Sign out</button>
         </form>
       </div>
     </header>
