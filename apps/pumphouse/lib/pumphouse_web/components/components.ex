@@ -25,6 +25,7 @@ defmodule PumphouseWeb.Components do
         <span :for={{label, path} <- @crumbs} class="crumb"><.link navigate={path}>{label}</.link></span>
       </nav>
       <div class="who">
+        <a href="/projects">Projects</a>
         <a :if={@actor.role in [:owner, :developer]} href="/approvals">Inbox</a>
         <a :if={@actor.role == :owner} href="/invitations">Invitations</a>
         <a href="https://www.pumphouse.dev" rel="noopener noreferrer" target="_blank">Website</a>

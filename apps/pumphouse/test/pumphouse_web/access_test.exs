@@ -125,6 +125,13 @@ defmodule PumphouseWeb.AccessTest do
     end
   end
 
+  test "the header links everyone to the projects" do
+    for browser <- [viewer(), developer(), signed_in()] do
+      page = browser |> get("/projects") |> html_response(200)
+      assert page =~ ~s(<a href="/projects">Projects</a>)
+    end
+  end
+
   test "a viewer of any kind can open every page except the private ones", %{run: run} do
     for {kind, browser} <- viewers(),
         {:get, path} <- routes(PumphouseWeb.Router),
