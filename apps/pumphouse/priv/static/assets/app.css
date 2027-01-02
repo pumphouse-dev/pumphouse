@@ -40,7 +40,7 @@ ul, ol { margin: 0; padding: 0; }
 .mark { width: 1.25rem; height: 1.375rem; fill: none; stroke: var(--signal); stroke-width: 4; }
 .mark .hub { fill: var(--signal); stroke: none; }
 .crumb::before { content: "/"; color: var(--line-strong); margin: 0 0.625rem; }
-.who { display: flex; gap: 0.875rem; align-items: center; }
+.who { display: flex; flex-wrap: wrap; gap: 0.25rem 0.875rem; align-items: center; }
 .who form { margin: 0; }
 .quiet { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; cursor: pointer; }
 .quiet:hover { color: var(--text); text-decoration: underline; }

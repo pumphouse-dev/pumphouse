@@ -31,6 +31,9 @@ defmodule PumphouseWeb.SessionHTML do
           <button class="button primary" type="submit">Sign in with GitHub</button>
         </form>
       </section>
+      <p>
+        <a href="https://www.pumphouse.dev" rel="noopener noreferrer" target="_blank">Learn more about Pumphouse</a>
+      </p>
     </main>
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer>
     </script>

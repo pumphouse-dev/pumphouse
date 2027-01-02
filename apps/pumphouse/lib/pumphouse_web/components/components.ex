@@ -27,6 +27,7 @@ defmodule PumphouseWeb.Components do
       <div class="who">
         <a :if={@actor.role in [:owner, :developer]} href="/approvals">Inbox</a>
         <a :if={@actor.role == :owner} href="/invitations">Invitations</a>
+        <a href="https://www.pumphouse.dev" rel="noopener noreferrer" target="_blank">Website</a>
         <span :if={@actor.person}>{@actor.person.username}</span>
         <span class="muted">{role_name(@actor.role)}</span>
         <a :if={!@actor.person} href="/session">Sign in</a>
