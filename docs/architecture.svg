@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1175" width="1800" height="1175" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Pumphouse architecture</title>
+<desc id="d">Browsers and GitHub reach the cluster through a Cloudflare Worker and tunnel. A router passes requests to the app or to project sites. The app records what should run and the controller changes the cluster to match. Each agent run pairs a trusted runner, which talks to Gemini and GitHub, with an untrusted sandbox that holds no credentials. Sandboxes and project sites reach the internet only through a proxy. The cluster, the image registry, and the secrets are in one Google Cloud project.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5 10 5 0 9.5z" fill="#e4e9e6"/></marker></defs>
+<rect width="1800" height="1175" fill="#0a0c0b"/>
+<rect x="310" y="288" width="1463" height="755" rx="16" fill="none" stroke="#56625b"/>
+<text x="332" y="312" font-size="15" fill="#e4e9e6" font-weight="600" text-anchor="start">Google Cloud project</text>
+<g transform="translate(30 24) scale(1.25)"><path d="M10.5 13v14M5.5 27h10" stroke="#39ff88" stroke-width="4" fill="none"/><circle cx="18" cy="12.5" r="7.5" fill="none" stroke="#39ff88" stroke-width="4"/><circle cx="18" cy="12.5" r="1.9" fill="#39ff88"/></g>
+<text x="78" y="56" font-size="26" fill="#e4e9e6" font-weight="600" text-anchor="start">Pumphouse architecture</text>
+<rect class="node" x="30" y="100" width="200" height="88" rx="6" fill="#101412" stroke="#56625b" stroke-width="1.5"/>
+<text x="43" y="125" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Browsers</text>
+<text x="43" y="147" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Viewers and signed-in</text>
+<text x="43" y="166" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">developers</text>
+<rect x="660" y="80" width="500" height="145" rx="10" fill="none" stroke="#2f3833"/>
+<text x="675" y="102" font-size="13" fill="#a3aea8" font-weight="400" text-anchor="start">GitHub</text>
+<rect class="node" x="675" y="112" width="225" height="98" rx="6" fill="#101412" stroke="#56625b" stroke-width="1.5"/>
+<text x="688" y="137" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Project repos</text>
+<text x="688" y="159" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Code, intents, specs, plans,</text>
+<text x="688" y="178" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">and pull requests</text>
+<rect class="node" x="920" y="112" width="225" height="98" rx="6" fill="#101412" stroke="#56625b" stroke-width="1.5"/>
+<text x="933" y="137" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">GitHub Actions</text>
+<text x="933" y="159" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Tests each push and builds</text>
+<text x="933" y="178" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">its image, in a shared workflow</text>
+<rect class="node" x="1540" y="360" width="215" height="98" rx="6" fill="#101412" stroke="#56625b" stroke-width="1.5"/>
+<text x="1553" y="385" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Artifact Registry</text>
+<text x="1553" y="407" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Images of Pumphouse and of</text>
+<text x="1553" y="426" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">projects, which the cluster</text>
+<text x="1553" y="445" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">pulls to run them</text>
+<rect x="20" y="360" width="220" height="190" rx="10" fill="none" stroke="#2f3833"/>
+<text x="35" y="382" font-size="13" fill="#a3aea8" font-weight="400" text-anchor="start">Cloudflare</text>
+<rect class="node" x="30" y="393" width="200" height="118" rx="6" fill="#101412" stroke="#39ff88" stroke-width="1.5"/>
+<text x="43" y="418" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Worker</text>
+<text x="43" y="440" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Front door for every host.</text>
+<text x="43" y="459" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Marks requests for the</text>
+<text x="43" y="478" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">app with a secret. Shows</text>
+<text x="43" y="497" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">the offline page.</text>
+<rect class="node" x="30" y="865" width="200" height="126" rx="6" fill="#101412" stroke="#56625b" stroke-width="1.5"/>
+<text x="43" y="890" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Owner</text>
+<text x="43" y="912" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Runs make up, offline,</text>
+<text x="43" y="931" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">online, and destroy from</text>
+<text x="43" y="950" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">their own computer.</text>
+<text x="35" y="535" font-size="13.5" fill="#a3aea8" font-weight="400" text-anchor="start">Turnstile checks sign-ins</text>
+<rect x="330" y="325" width="1150" height="700" rx="14" fill="#0d110f" stroke="#56625b"/>
+<text x="346" y="348" font-size="15" fill="#e4e9e6" font-weight="600" text-anchor="start">GKE Autopilot cluster</text>
+<rect x="345" y="360" width="385" height="185" rx="10" fill="none" stroke="#2f3833"/>
+<text x="360" y="382" font-size="13" fill="#a3aea8" font-weight="400" text-anchor="start" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">edge</text>
+<rect class="node" x="360" y="393" width="155" height="137" rx="6" fill="#101412" stroke="#39ff88" stroke-width="1.5"/>
+<text x="373" y="418" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">cloudflared</text>
+<text x="373" y="440" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Holds the tunnel</text>
+<text x="373" y="459" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">open from inside</text>
+<text x="373" y="478" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">the cluster</text>
+<rect class="node" x="560" y="393" width="155" height="137" rx="6" fill="#101412" stroke="#39ff88" stroke-width="1.5"/>
+<text x="573" y="418" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Caddy router</text>
+<text x="573" y="440" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Sends each</text>
+<text x="573" y="459" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">hostname to the</text>
+<text x="573" y="478" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">app or a site</text>
+<rect x="810" y="360" width="230" height="385" rx="10" fill="none" stroke="#2f3833"/>
+<text x="825" y="382" font-size="13" fill="#a3aea8" font-weight="400" text-anchor="start" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">app</text>
+<rect class="node" x="825" y="393" width="200" height="337" rx="6" fill="#101412" stroke="#39ff88" stroke-width="1.5"/>
+<text x="838" y="418" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">App</text>
+<text x="838" y="440" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Phoenix LiveView, in one</text>
+<text x="838" y="459" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">pod. Decides what should</text>
+<text x="838" y="478" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">run, but cannot change</text>
+<text x="838" y="497" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">the cluster.</text>
+<line x1="838" y1="535" x2="1012" y2="535" stroke="#2f3833"/>
+<text x="838" y="558" font-size="14" fill="#e4e9e6" font-weight="600" text-anchor="start">Port 4000</text>
+<text x="838" y="576" font-size="13.5" fill="#a3aea8" font-weight="400" text-anchor="start">People, webhooks, and CI</text>
+<text x="838" y="602" font-size="14" fill="#e4e9e6" font-weight="600" text-anchor="start">Port 4001</text>
+<text x="838" y="620" font-size="13.5" fill="#a3aea8" font-weight="400" text-anchor="start">Controller and runners</text>
+<line x1="838" y1="637" x2="1012" y2="637" stroke="#2f3833"/>
+<text x="838" y="661" font-size="14" fill="#e4e9e6" font-weight="600" text-anchor="start">SQLite</text>
+<text x="838" y="680" font-size="13.5" fill="#a3aea8" font-weight="400" text-anchor="start">On a persistent disk that</text>
+<text x="838" y="698" font-size="13.5" fill="#a3aea8" font-weight="400" text-anchor="start">outlives the cluster</text>
+<rect x="1200" y="360" width="265" height="185" rx="10" fill="none" stroke="#2f3833"/>
+<text x="1215" y="382" font-size="13" fill="#a3aea8" font-weight="400" text-anchor="start" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">controller</text>
+<rect class="node" x="1215" y="393" width="235" height="137" rx="6" fill="#101412" stroke="#39ff88" stroke-width="1.5"/>
+<text x="1228" y="418" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Cluster controller</text>
+<text x="1228" y="440" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">The only program that changes</text>
+<text x="1228" y="459" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">the cluster. Has no route in.</text>
+<text x="1228" y="478" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Compares desired and actual</text>
+<text x="1228" y="497" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">state every 5 seconds. Manages</text>
+<text x="1228" y="516" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">projects&#x27; image repositories.</text>
+<rect x="1200" y="580" width="265" height="430" rx="10" fill="none" stroke="#2f3833"/>
+<text x="1215" y="602" font-size="13" fill="#a3aea8" font-weight="400" text-anchor="start" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">runs</text>
+<rect class="node" x="1215" y="613" width="235" height="127" rx="6" fill="#101412" stroke="#39ff88" stroke-width="1.5"/>
+<text x="1228" y="638" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Runner</text>
+<text x="1228" y="660" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">The agent loop. Holds the</text>
+<text x="1228" y="679" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Gemini key and a short-lived</text>
+<text x="1228" y="698" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">GitHub token for one repo.</text>
+<text x="1228" y="717" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Checks every patch.</text>
+<rect class="node" x="1215" y="868" width="235" height="127" rx="6" fill="#101412" stroke="#ffb454" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1228" y="893" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Sandbox</text>
+<text x="1228" y="915" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">The project&#x27;s code and the</text>
+<text x="1228" y="934" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">agent&#x27;s commands. Holds no</text>
+<text x="1228" y="953" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">credentials. One per agent run,</text>
+<text x="1228" y="972" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">paired with its runner.</text>
+<rect x="345" y="835" width="385" height="175" rx="10" fill="none" stroke="#2f3833"/>
+<text x="360" y="857" font-size="13" fill="#a3aea8" font-weight="400" text-anchor="start" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">p-&lt;project&gt;-preview, -staging, -production</text>
+<rect class="node" x="360" y="868" width="113" height="127" rx="6" fill="#101412" stroke="#ffb454" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="373" y="893" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Previews</text>
+<text x="373" y="915" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">One for each</text>
+<text x="373" y="934" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">pull request</text>
+<rect class="node" x="481" y="868" width="113" height="127" rx="6" fill="#101412" stroke="#ffb454" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="494" y="893" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Staging</text>
+<text x="494" y="915" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">The newest</text>
+<text x="494" y="934" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">release</text>
+<rect class="node" x="602" y="868" width="113" height="127" rx="6" fill="#101412" stroke="#ffb454" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="615" y="893" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Production</text>
+<text x="615" y="915" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">The approved</text>
+<text x="615" y="934" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">release</text>
+<rect x="810" y="835" width="230" height="175" rx="10" fill="none" stroke="#2f3833"/>
+<text x="825" y="857" font-size="13" fill="#a3aea8" font-weight="400" text-anchor="start" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">egress</text>
+<rect class="node" x="825" y="868" width="200" height="127" rx="6" fill="#101412" stroke="#39ff88" stroke-width="1.5"/>
+<text x="838" y="893" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Squid proxy</text>
+<text x="838" y="915" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">The only way out for</text>
+<text x="838" y="934" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">untrusted pods. Allows</text>
+<text x="838" y="953" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">HTTPS to approved</text>
+<text x="838" y="972" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">hosts, and nothing else.</text>
+<rect class="node" x="1395" y="1085" width="230" height="68" rx="6" fill="#101412" stroke="#56625b" stroke-width="1.5"/>
+<text x="1408" y="1110" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Gemini API</text>
+<text x="1408" y="1132" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">The model behind every agent</text>
+<rect class="node" x="1540" y="613" width="215" height="190" rx="6" fill="#101412" stroke="#56625b" stroke-width="1.5"/>
+<text x="1553" y="638" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Secrets</text>
+<text x="1553" y="660" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Secret Manager: each</text>
+<text x="1553" y="679" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">secret is readable by the</text>
+<text x="1553" y="698" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">one pod that uses it.</text>
+<text x="1553" y="717" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start"></text>
+<text x="1553" y="736" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Cloud KMS: signs as the</text>
+<text x="1553" y="755" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">GitHub App for the app,</text>
+<text x="1553" y="774" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">and never reveals the key.</text>
+<rect class="node" x="810" y="1085" width="230" height="68" rx="6" fill="#101412" stroke="#56625b" stroke-width="1.5"/>
+<text x="823" y="1110" font-size="16" fill="#e4e9e6" font-weight="600" text-anchor="start">Approved hosts</text>
+<text x="823" y="1132" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">npm and PyPI by default</text>
+<path d="M130 188 L130 392" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="120" y="262" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="end">HTTPS</text>
+<path d="M660 212 L205 212 L205 392" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="276" y="203" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="start">Webhooks, CI results, and image digests</text>
+<path d="M230 465 L359 465" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="275" y="456" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="middle">Tunnel</text>
+<path d="M515 465 L559 465" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M715 465 L824 465" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="770" y="456" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="middle">App host</text>
+<path d="M595 530 L595 834" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="585" y="635" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="end">All other</text>
+<text x="585" y="652" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="end">hosts</text>
+<path d="M862 393 L862 211" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="852" y="252" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="end">Opens pull requests, reports</text>
+<text x="852" y="269" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="end">checks, and merges</text>
+<path d="M1215 460 L1026 460" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="1050" y="415" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="start">Reads what should</text>
+<text x="1050" y="432" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="start">run, reports what is</text>
+<path d="M1215 695 L1026 695" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="1048" y="668" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="start">Sends progress</text>
+<text x="1048" y="685" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="start">and costs</text>
+<text x="1048" y="714" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="start">Gets GitHub tokens</text>
+<path d="M1310 740 L1310 867" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="1322" y="793" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="start">Commands and files</text>
+<text x="1322" y="810" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="start">out, patches back</text>
+<path d="M1215 935 L1026 935" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M715 935 L824 935" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M925 995 L925 1084" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="937" y="1068" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="start">HTTPS</text>
+<path d="M1450 690 L1510 690 L1510 1084" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="1522" y="1068" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="start">Prompts</text>
+<path d="M1450 650 L1510 650 L1510 258 L886 258 L886 211" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="1220" y="249" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="start">Clones, and pushes the change&#x27;s branch</text>
+<path d="M1145 161 L1647 161 L1647 359" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="1396" y="152" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="middle">Publishes images, signed in by workflow identity</text>
+<path d="M130 865 L130 551" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="140" y="715" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="start">Offline switch</text>
+<path d="M230 935 L309 935" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="270" y="926" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="middle">Terraform</text>
+<rect x="1176" y="687" width="12" height="16" fill="#0d110f"/>
+<path d="M1215 505 L1182 505 L1182 790" fill="none" stroke="#a3aea8" stroke-width="1.5" stroke-dasharray="2 4" stroke-linecap="round"/>
+<line x1="1170" y1="695" x2="1194" y2="695" stroke="#e4e9e6" stroke-width="1.5"/>
+<path d="M1182 790 L1199 790" fill="none" stroke="#a3aea8" stroke-width="1.5" stroke-dasharray="2 4" stroke-linecap="round" marker-end="url(#a)"/>
+<path d="M1182 790 L670 790" fill="none" stroke="#a3aea8" stroke-width="1.5" stroke-dasharray="2 4" stroke-linecap="round"/>
+<path d="M670 790 L670 531" fill="none" stroke="#a3aea8" stroke-width="1.5" stroke-dasharray="2 4" stroke-linecap="round" marker-end="url(#a)"/>
+<path d="M670 790 L670 834" fill="none" stroke="#a3aea8" stroke-width="1.5" stroke-dasharray="2 4" stroke-linecap="round" marker-end="url(#a)"/>
+<text x="740" y="809" font-size="13" fill="#e4e9e6" font-weight="400" text-anchor="start">Creates pods, deploys sites, and writes routes, through the cluster&#x27;s API</text>
+<rect x="30" y="1075" width="28" height="16" rx="3" fill="#101412" stroke="#39ff88" stroke-width="1.5"/>
+<text x="70" y="1088" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Pumphouse&#x27;s own code or configuration</text>
+<rect x="30" y="1102" width="28" height="16" rx="3" fill="#101412" stroke="#ffb454" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="70" y="1115" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Runs untrusted project code, under gVisor</text>
+<rect x="30" y="1129" width="28" height="16" rx="3" fill="#101412" stroke="#56625b" stroke-width="1.5"/>
+<text x="70" y="1142" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Outside the cluster, or a managed service</text>
+<path d="M420 1083 L452 1083" fill="none" stroke="#e4e9e6" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="464" y="1088" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Request, from the side that starts it</text>
+<path d="M420 1110 L452 1110" fill="none" stroke="#a3aea8" stroke-width="1.5" stroke-dasharray="2 4" stroke-linecap="round" marker-end="url(#a)"/>
+<text x="464" y="1115" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Change made by the controller</text>
+<text x="420" y="1142" font-size="14" fill="#a3aea8" font-weight="400" text-anchor="start">Small labels in the cluster are namespaces</text>
+</svg>

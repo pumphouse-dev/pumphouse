@@ -36,6 +36,8 @@ Pumphouse runs at [pumphouse.dev](https://www.pumphouse.dev). It is built for sm
 
 ## Architecture
 
+![Diagram of Pumphouse's architecture, showing the trusted and untrusted parts and the requests between them](docs/architecture.svg)
+
 A Cloudflare Worker and Tunnel stand in front of one GKE Autopilot cluster, which runs everything else:
 
 - **App:** Phoenix LiveView with SQLite. It records what should be running, but cannot change the cluster.
