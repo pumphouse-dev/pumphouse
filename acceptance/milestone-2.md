@@ -12,9 +12,9 @@ You need the owner's GitHub account, and a second account that has never been in
 
 ## Invite someone
 
-1. In the developer's browser, sign in with GitHub. The header says **Viewer**, there is no **Inbox**, and `walk-team` has no box to start a change.
+1. In the developer's browser, sign in with GitHub. The header shows no **Inbox**, and `walk-team` has no box to start a change.
 2. As the owner, open **Invitations** and invite the second account by its username. It appears with its GitHub ID and **Has signed in**.
-3. In the developer's browser, reload the page. The header says **Developer**, and there was no captcha. **Inbox** appears, **Invitations** does not, and `/invitations` leads back to the projects.
+3. In the developer's browser, reload the page. There was no captcha. **Inbox** appears in the header, **Invitations** does not, and `/invitations` leads back to the projects.
 
 ## Share a run
 
@@ -48,7 +48,7 @@ You need the owner's GitHub account, and a second account that has never been in
 
 1. In the developer's browser, leave a change's page open.
 2. As the owner, revoke the invitation. The developer's page goes to the sign-in page by itself within a few seconds.
-3. Sign in again as the developer. The header says **Viewer**, and there is nothing to press.
+3. Sign in again as the developer. The header shows no **Inbox**, and there is nothing to press.
 
 ## Clean up and record the result
 

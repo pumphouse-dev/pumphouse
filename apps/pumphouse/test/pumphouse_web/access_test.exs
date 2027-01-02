@@ -114,6 +114,17 @@ defmodule PumphouseWeb.AccessTest do
   defp viewers,
     do: %{captcha: viewer(), stranger: signed_in(55, "stranger"), revoked: revoked()}
 
+  # Only the owner's role is named in the header. The links tell the other roles apart.
+  defp header_role(html) do
+    [header] = Regex.run(~r{<header class="top">.*?</header>}s, html)
+
+    case {header =~ "Inbox", header =~ "Invitations", header =~ ">Owner</span>"} do
+      {true, true, true} -> :owner
+      {true, false, false} -> :developer
+      {false, false, false} -> :viewer
+    end
+  end
+
   test "a viewer of any kind can open every page except the private ones", %{run: run} do
     for {kind, browser} <- viewers(),
         {:get, path} <- routes(PumphouseWeb.Router),
@@ -123,7 +134,7 @@ defmodule PumphouseWeb.AccessTest do
 
       if path in @private,
         do: assert(redirected_to(conn) == "/projects", "#{kind} #{path}"),
-        else: assert(html_response(conn, 200) =~ "Viewer", "#{kind} #{path}")
+        else: assert(header_role(html_response(conn, 200)) == :viewer, "#{kind} #{path}")
     end
   end
 
@@ -135,13 +146,13 @@ defmodule PumphouseWeb.AccessTest do
 
       if path in @owners,
         do: assert(redirected_to(conn) == "/projects", path),
-        else: assert(html_response(conn, 200) =~ "Developer", path)
+        else: assert(header_role(html_response(conn, 200)) == :developer, path)
     end
   end
 
   test "the owner can open every page", %{run: run} do
     for {:get, path} <- routes(PumphouseWeb.Router), {:get, path} not in @open, path != "/" do
-      assert html_response(get(signed_in(), fill(path, run)), 200) =~ "Owner"
+      assert header_role(html_response(get(signed_in(), fill(path, run)), 200)) == :owner, path
     end
   end
 
@@ -289,7 +300,9 @@ defmodule PumphouseWeb.AccessTest do
         do: assert(String.downcase(cookie) =~ String.downcase(flag))
 
     refute String.downcase(cookie) =~ "domain="
-    assert conn |> recycle_worker() |> get("/projects") |> html_response(200) =~ "Viewer"
+
+    assert conn |> recycle_worker() |> get("/projects") |> html_response(200) |> header_role() ==
+             :viewer
   end
 
   test "a session cookie without the prefix is ignored" do
@@ -332,7 +345,10 @@ defmodule PumphouseWeb.AccessTest do
 
     done = start |> recycle_worker() |> get(callback)
     assert redirected_to(done) == "/projects"
-    assert done |> recycle_worker() |> get("/projects") |> html_response(200) =~ "Owner"
+
+    assert done |> recycle_worker() |> get("/projects") |> html_response(200) |> header_role() ==
+             :owner
+
     # The browser still holds the old cookie, but the attempt is spent.
     assert start |> recycle_worker() |> get(callback) |> html_response(403)
   end

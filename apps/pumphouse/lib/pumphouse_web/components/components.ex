@@ -29,7 +29,7 @@ defmodule PumphouseWeb.Components do
         <a :if={@actor.role == :owner} href="/invitations">Invitations</a>
         <a href="https://www.pumphouse.dev" rel="noopener noreferrer" target="_blank">Website</a>
         <span :if={@actor.person}>{@actor.person.username}</span>
-        <span class="muted">{role_name(@actor.role)}</span>
+        <span :if={@actor.role == :owner} class="muted">Owner</span>
         <a :if={!@actor.person} href="/session">Sign in</a>
         <form action="/api/session" method="post">
           <input type="hidden" name="_method" value="delete" />
@@ -49,10 +49,6 @@ defmodule PumphouseWeb.Components do
     </main>
     """
   end
-
-  defp role_name(:owner), do: "Owner"
-  defp role_name(:developer), do: "Developer"
-  defp role_name(:viewer), do: "Viewer"
 
   @doc "The logo, drawn like the favicon but without its background."
   def mark(assigns) do
